@@ -1,0 +1,231 @@
+% Pôster A1 — TCC: Gerenciamento da Evolução Semântica em Bancos de Dados Distribuídos
+% Gustavo Vaz Pinto — Orientadora: Prof.ª Dr.ª Kelly Braghetto — IME-USP, 2026
+% Construído sobre o modelo IME (imegoodies + imelooks, biblioteca tcolorbox/poster).
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%% PREÂMBULO %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+% A língua padrão é a última da lista (brazilian).
+\documentclass[a1paper,english,brazilian]{article}
+
+\usepackage{imegoodies}
+\usepackage[poster,hidelinks]{imelooks}
+
+\usetikzlibrary{positioning}
+\usepackage{qrcode}
+
+\graphicspath{{figuras/},{logos/}}
+
+\babeltags{br = brazilian, en = english}
+
+% Base um pouco menor que o padrão (32pt) para caber a narrativa das duas trilhas.
+\tcbposterset{fontsize = 26pt}
+
+% O modelo usa texto ragged-right com muita folga à direita (até .3\textwidth),
+% deixando grandes vãos. Justificamos o conteúdo das caixas para preencher a
+% largura; título e rodapé mantêm seu próprio alinhamento.
+\tcbset{before upper = \justifying}
+\setlist{first = \justifying}
+
+% Atalhos para os termos recorrentes.
+\newcommand{\rw}{\textit{rewrite}}
+\newcommand{\pp}{\textit{preprocess}}
+\newcommand{\shard}{\textit{shard}}
+\newcommand{\merge}{\texttt{\$merge}}
+\newcommand{\out}{\texttt{\$out}}
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%% INÍCIO DO PÔSTER %%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+\begin{document}
+
+\begin{tcbposter}[
+  poster = {
+    %showframe,
+    rows = 6,
+    columns = 12,
+    colspacing = 1.1cm,
+    rowspacing = .55cm,
+  },
+]
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%% TÍTULO %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+\posterbox[titlebox]{name=titlebox, below=top, column=1, span=12}{%
+  \begingroup
+  \setlength{\fboxsep}{9pt}%
+  \begin{minipage}[c]{0.145\linewidth}
+    \centering
+    \colorbox{white}{\makebox[0.82\linewidth][c]{\includegraphics[width=0.74\linewidth]{usp-logo}}}
+  \end{minipage}\hfill
+  \begin{minipage}[c]{0.66\linewidth}
+    \centering
+    Gerenciamento da Evolução Semântica\\ em Bancos de Dados Distribuídos\\[10pt]
+    {\normalsize\mdseries\upshape Gustavo Vaz Pinto \;\textbullet\; Orientadora: Prof.\textsuperscript{a}~Dr.\textsuperscript{a}~Kelly Braghetto}
+  \end{minipage}\hfill
+  \begin{minipage}[c]{0.145\linewidth}
+    \centering
+    \colorbox{white}{\makebox[0.82\linewidth][c]{\includegraphics[width=0.80\linewidth]{ime-logo}}}
+  \end{minipage}%
+  \endgroup
+}
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%% LINHA: CONTEXTO %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+\posterbox[adjusted title = Evolução semântica, equal height group = intro]
+          {name=problema, below=titlebox, column=1, span=6}{
+  Coleções que perduram por décadas mudam de \textbf{significado} sem mudar de
+  \textbf{estrutura}. Uma consulta ingênua por um único termo recupera apenas
+  \textit{parte} dos registros.
+  \vspace{.4\baselineskip}
+  \begin{itemize}
+    \item \textcolor{imered}{\textbf{Moji Mirim}} passou a \textcolor{imered}{\textbf{Mogi Mirim}} (2016);
+    \item a classificação de óbitos foi da \textcolor{imered}{\textbf{CID-9}} para a \textcolor{imered}{\textbf{CID-10}} (1996).
+  \end{itemize}
+}
+
+\posterbox[adjusted title = O sistema base: MellowDB, equal height group = intro]
+          {name=mellowdb, below=titlebox, column=7, span=6}{
+  \textit{Middleware} sobre o MongoDB que consulta uma coleção semanticamente
+  heterogênea como se fosse homogênea, guardando as operações de evolução como
+  metadados. Duas estratégias de resolução:
+  \begin{itemize}
+    \item \rw{}: reescreve a consulta no momento da \textbf{leitura};
+    \item \pp{}: materializa as versões no momento da \textbf{escrita}.
+  \end{itemize}
+  \textbf{Limitação:} projetado para um \textbf{único nó}.
+}
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%% OBJETIVO %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+\posterbox[adjusted title = Objetivo e perguntas, colframe = imered]
+          {name=objetivo, below=problema, column=1, span=12}{
+  Estender o MellowDB a \textbf{ambientes distribuídos} (replicação e
+  particionamento) e medir o custo dessa transição.
+  \vspace{.3\baselineskip}
+  \begin{enumerate}
+    \item A distribuição altera qual estratégia (\rw{} ou \pp{}) \textbf{predomina}?
+    \item Como a evolução semântica interage com o \textbf{particionamento físico} dos dados?
+  \end{enumerate}
+}
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%% LINHA: AS DUAS EXTENSÕES %%%%%%%%%%%%%%%%%%%%%%%%%%
+
+\posterbox[adjusted title = Extensão \textperiodcentered\ replica sets,
+          equal height group = ext]
+          {name=extrep, below=objetivo, column=1, span=6}{
+  \begin{center}
+  \begin{tikzpicture}[font=\footnotesize,
+      box/.style={draw=imesoftblue, very thick, rounded corners, fill=white,
+                  minimum width=34mm, minimum height=13mm, align=center}]
+    \node[box, fill=imeyellow!30] (prim) {\textbf{Primário}\\[-2pt]{\scriptsize cadeia de versões (autoritativa)}};
+    \node[box, below left=15mm and 0mm of prim] (s1) {Secundário};
+    \node[box, below right=15mm and 0mm of prim] (s2) {Secundário};
+    \draw[->, very thick, imesoftblue] (prim) -- (s1);
+    \draw[->, very thick, imesoftblue] (prim) -- (s2);
+    \node[below=2mm of s1, text=imered] {\scriptsize leitura de registros};
+    \node[below=2mm of s2, text=imered] {\scriptsize leitura de registros};
+  \end{tikzpicture}
+  \end{center}
+  \vspace{-.2\baselineskip}
+  A cadeia de versões fica \textbf{autoritativa no primário}, escrita sob
+  \textbf{transação multidocumento} (\texttt{w:majority}, \textit{snapshot}). As
+  leituras de registros são distribuídas aos secundários, sem comprometer a
+  correção da evolução.
+}
+
+\posterbox[adjusted title = Extensão \textperiodcentered\ sharding,
+          equal height group = ext]
+          {name=extshard, below=objetivo, column=7, span=6}{
+  \begin{center}
+  \scalebox{1.35}{%
+  \begin{tikzpicture}[font=\scriptsize,
+      sh/.style={draw=imesoftblue, thick, rounded corners, fill=white,
+                 minimum width=11mm, minimum height=9mm}]
+    % Caixa delimitadora simétrica em torno de x=0, para centralizar o conteúdo
+    % (os rótulos têm larguras diferentes e deslocariam o centro natural).
+    \useasboundingbox (-5.4,-2.0) rectangle (5.4,2.0);
+    % (a) $out — converge ao shard primário
+    \node[font=\footnotesize\bfseries] at (-3.2,1.5) {\out\ (antes)};
+    \node[sh] (a1) at (-4.4,.4) {s1};
+    \node[sh] (a2) at (-3.2,.4) {s2};
+    \node[sh] (a3) at (-2.0,.4) {s3};
+    \node[sh, fill=imered!18, minimum width=22mm] (at) at (-3.2,-1.3) {temp};
+    \draw[->, thick] (a1) -- (at);
+    \draw[->, thick] (a2) -- (at);
+    \draw[->, thick] (a3) -- (at);
+    % (b) $merge — no lugar (auto-laço: reescreve a si mesmo)
+    \node[font=\footnotesize\bfseries] at (3.2,1.5) {\merge\ (extensão)};
+    \node[sh, fill=InterSCity!20] (b1) at (2.0,-.2) {s1};
+    \node[sh, fill=InterSCity!20] (b2) at (3.2,-.2) {s2};
+    \node[sh, fill=InterSCity!20] (b3) at (4.4,-.2) {s3};
+    \draw[->, thick] ([xshift=-2.2mm]b1.north) to[out=115,in=65,looseness=3.2] ([xshift=2.2mm]b1.north);
+    \draw[->, thick] ([xshift=-2.2mm]b2.north) to[out=115,in=65,looseness=3.2] ([xshift=2.2mm]b2.north);
+    \draw[->, thick] ([xshift=-2.2mm]b3.north) to[out=115,in=65,looseness=3.2] ([xshift=2.2mm]b3.north);
+  \end{tikzpicture}%
+  }
+  \end{center}
+  \vspace{-.2\baselineskip}
+  A materialização deixa de usar \out{} (que converge a coleção reprocessada toda ao \shard{} primário)
+  e passa a usar \merge{}, com cada \shard{} reescrevendo os seus registros
+  \textbf{no lugar}. Documentos \textbf{sem o campo da chave} são reinseridos em lotes.
+}
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%% LINHA: RESULTADOS %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+\posterbox[adjusted title = Resultados \textperiodcentered\ replicação,
+          equal height group = res]
+          {name=resrep, below=extrep, column=1, span=6}{
+  {\centering\includegraphics[width=.88\linewidth]{b1-offloading-leitura}\par}
+  \vspace{1pt}
+  {\footnotesize \textbf{Offloading de leitura} (\textit{preprocess}) aos secundários: \textcolor{imered}{\textbf{+58\%}} de vazão (B1).}\par
+  \vspace{.4\baselineskip}
+  {\centering\includegraphics[width=.88\linewidth]{b4-profundidade-vazao}\par}
+  \vspace{1pt}
+  {\footnotesize \textbf{Sem vencedor fixo:} o \pp{} lidera, mas o \rw{} lê mais rápido e \textbf{inverte} a vantagem conforme a cadeia de evolução se aprofunda (B4).}
+}
+
+\posterbox[adjusted title = Resultados \textperiodcentered\ particionamento,
+          equal height group = res]
+          {name=resshard, below=extshard, column=7, span=6}{
+  {\centering\includegraphics[width=.88\linewidth]{s1-custo-operacao}\par}
+  \vspace{1pt}
+  {\footnotesize Só a chave que \textbf{evolui} realoca dados entre \shard{}s (S1); sob baixa cardinalidade o valor dominante vira um \textbf{\textit{jumbo chunk}} e o reequilíbrio é \textcolor{imered}{\textbf{impossível}} (S2).}\par
+  \vspace{.4\baselineskip}
+  {\centering\includegraphics[width=.88\linewidth]{real-s1-operacao}\par}
+  \vspace{1pt}
+  {\footnotesize Corpus real (DATASUS, 2\,→\,3,6 M registros): chaves \textit{hashed} paralelizam; o \rw{} é inviável em consultas amplas.}
+}
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%% CONCLUSÃO %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+\posterbox[adjusted title = Conclusão, colframe = imered]
+          {name=conclusao, below=resrep, column=1, span=12}{
+  \begin{minipage}[c]{0.80\linewidth}
+    \begin{itemize}
+      \item \textbf{Não há vencedor fixo} entre \rw{} e \pp{}: a distribuição apenas
+            acrescenta parâmetros à escolha da estratégia.
+      \item A \textbf{chave de \shard{} não deve recair sobre o campo que a evolução
+            reescreve}, sob pena de realocação física e de um desequilíbrio que o
+            balanceador não consegue desfazer.
+    \end{itemize}
+  \end{minipage}\hfill
+  \begin{minipage}[c]{0.17\linewidth}
+    \centering
+    \qrcode[height=3.2cm]{https://github.com/gust-vaz/semantic_heterogeneous_extended}\\[3pt]
+    {\scriptsize código \& dados}
+  \end{minipage}%
+}
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%% RODAPÉ %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+\posterbox[footerbox]{name=footerbox, above=bottom, column=1, span=12}{
+  \small
+  Sistema base: Nepomuceno \& Braghetto (2026)
+  \quad\textbullet\quad
+  Bacharelado em Ciência da Computação
+  \quad\textbullet\quad
+  IME-USP \textbullet\ 2026
+}
+
+\end{tcbposter}
+
+\end{document}
