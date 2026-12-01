@@ -76,9 +76,9 @@
 
 \posterbox[adjusted title = Evolução semântica, equal height group = intro]
           {name=problema, below=titlebox, column=1, span=6}{
-  \noindent Coleções que perduram por décadas mudam de \textbf{significado} sem mudar de
-  \textbf{estrutura}. Uma consulta ingênua por um único termo recupera apenas
-  \textit{parte} dos registros.
+  \noindent Coleções de dados que perduram por décadas mudam de \textbf{significado} sem mudar de
+  \textbf{estrutura}. Uma consulta ingênua por um único termo pode recuperar apenas
+  \textit{parte} dos registros de interesse.
   \vspace{.4\baselineskip}
   \begin{itemize}
     \item \textcolor{imered}{\textbf{Moji Mirim}} passou a ser \textcolor{imered}{\textbf{Mogi Mirim}} (2016);
@@ -91,13 +91,13 @@
 \posterbox[adjusted title = O sistema base: MellowDB, equal height group = intro]
           {name=mellowdb, below=titlebox, column=7, span=6}{
   \noindent\textit{Middleware} sobre o MongoDB que registra as \textbf{operações semânticas}
-  (tradução, fusão, divisão) numa \textbf{cadeia de versões} e consulta a coleção
+  (tradução, fusão, divisão) numa \textbf{cadeia de versões} e consulta a coleção de dados
   heterogênea como se fosse homogênea. Estratégias:
   \begin{itemize}
     \item \textbf{\rw{}}: reescreve a consulta no momento da \textbf{leitura}, expandindo o valor consultado para os valores equivalentes ao longo da cadeia;
     \item \textbf{\pp{}}: pré-processa as versões no momento da \textbf{escrita}, gravando cópias dos registros afetados numa coleção processada.
   \end{itemize}
-  \textbf{Limitação:} projetado para um \textbf{único nó}.
+  \textbf{Limitação:} projetado para um \textbf{único nó} (servidor).
 }
 
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%% OBJETIVO %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
@@ -105,7 +105,7 @@
 \posterbox[adjusted title = Objetivo e perguntas, colframe = imered]
           {name=objetivo, below=problema, column=1, span=12}{
   \noindent Estender o MellowDB a \textbf{ambientes distribuídos} (replicação e
-  particionamento) e medir o custo dessa transição.
+  particionamento de dados) e medir o custo dessa transição.
   \vspace{.3\baselineskip}
   \begin{enumerate}
     \item A distribuição altera qual estratégia (\rw{} ou \pp{}) \textbf{predomina}? Em quais cenários?
