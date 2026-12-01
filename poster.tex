@@ -30,8 +30,12 @@
 \newcommand{\rw}{\textit{rewrite}}
 \newcommand{\pp}{\textit{preprocess}}
 \newcommand{\shard}{\textit{shard}}
-\newcommand{\merge}{\texttt{\$merge}}
-\newcommand{\out}{\texttt{\$out}}
+
+% Altura fixa dos dois blocos de resultados: a mesma que tinham com os gráficos
+% de replicação empilhados (medida no PDF), para que pô-los lado a lado não
+% mude o tamanho do bloco nem desloque o restante do pôster.
+\newlength{\resheight}
+\setlength{\resheight}{649.3pt}
 
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%% INÍCIO DO PÔSTER %%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 
@@ -72,24 +76,26 @@
 
 \posterbox[adjusted title = Evolução semântica, equal height group = intro]
           {name=problema, below=titlebox, column=1, span=6}{
-  Coleções que perduram por décadas mudam de \textbf{significado} sem mudar de
+  \noindent Coleções que perduram por décadas mudam de \textbf{significado} sem mudar de
   \textbf{estrutura}. Uma consulta ingênua por um único termo recupera apenas
   \textit{parte} dos registros.
   \vspace{.4\baselineskip}
   \begin{itemize}
-    \item \textcolor{imered}{\textbf{Moji Mirim}} passou a \textcolor{imered}{\textbf{Mogi Mirim}} (2016);
+    \item \textcolor{imered}{\textbf{Moji Mirim}} passou a ser \textcolor{imered}{\textbf{Mogi Mirim}} (2016);
+    \item o estado da \textcolor{imered}{\textbf{Guanabara}} se fundiu ao \textcolor{imered}{\textbf{Rio de Janeiro}} (1975);
+    \item \textcolor{imered}{\textbf{Laguna}} se dividiu em \textcolor{imered}{\textbf{Laguna}} e \textcolor{imered}{\textbf{Pescaria Brava}} (2013);
     \item a classificação de óbitos foi da \textcolor{imered}{\textbf{CID-9}} para a \textcolor{imered}{\textbf{CID-10}} (1996).
   \end{itemize}
 }
 
 \posterbox[adjusted title = O sistema base: MellowDB, equal height group = intro]
           {name=mellowdb, below=titlebox, column=7, span=6}{
-  \textit{Middleware} sobre o MongoDB que consulta uma coleção semanticamente
-  heterogênea como se fosse homogênea, guardando as operações de evolução como
-  metadados. Duas estratégias de resolução:
+  \noindent\textit{Middleware} sobre o MongoDB que registra as \textbf{operações semânticas}
+  (tradução, fusão, divisão) numa \textbf{cadeia de versões} e consulta a coleção
+  heterogênea como se fosse homogênea. Estratégias:
   \begin{itemize}
-    \item \rw{}: reescreve a consulta no momento da \textbf{leitura};
-    \item \pp{}: materializa as versões no momento da \textbf{escrita}.
+    \item \textbf{\rw{}}: reescreve a consulta no momento da \textbf{leitura}, expandindo o valor consultado para os valores equivalentes ao longo da cadeia;
+    \item \textbf{\pp{}}: pré-processa as versões no momento da \textbf{escrita}, gravando cópias dos registros afetados numa coleção processada.
   \end{itemize}
   \textbf{Limitação:} projetado para um \textbf{único nó}.
 }
@@ -98,12 +104,12 @@
 
 \posterbox[adjusted title = Objetivo e perguntas, colframe = imered]
           {name=objetivo, below=problema, column=1, span=12}{
-  Estender o MellowDB a \textbf{ambientes distribuídos} (replicação e
+  \noindent Estender o MellowDB a \textbf{ambientes distribuídos} (replicação e
   particionamento) e medir o custo dessa transição.
   \vspace{.3\baselineskip}
   \begin{enumerate}
-    \item A distribuição altera qual estratégia (\rw{} ou \pp{}) \textbf{predomina}?
-    \item Como a evolução semântica interage com o \textbf{particionamento físico} dos dados?
+    \item A distribuição altera qual estratégia (\rw{} ou \pp{}) \textbf{predomina}? Em quais cenários?
+    \item Como a evolução semântica interage com o \textbf{particionamento físico} dos dados? O dado em um nó pode ter de migrar para outro?
   \end{enumerate}
 }
 
@@ -121,78 +127,89 @@
     \node[box, below right=15mm and 0mm of prim] (s2) {Secundário};
     \draw[->, very thick, imesoftblue] (prim) -- (s1);
     \draw[->, very thick, imesoftblue] (prim) -- (s2);
+    \path (s1) -- node[font=\scriptsize, text=imesoftblue] {replicação} (s2);
     \node[below=2mm of s1, text=imered] {\scriptsize leitura de registros};
     \node[below=2mm of s2, text=imered] {\scriptsize leitura de registros};
   \end{tikzpicture}
   \end{center}
   \vspace{-.2\baselineskip}
-  A cadeia de versões fica \textbf{autoritativa no primário}, escrita sob
-  \textbf{transação multidocumento} (\texttt{w:majority}, \textit{snapshot}). As
-  leituras de registros são distribuídas aos secundários, sem comprometer a
-  correção da evolução.
+  As réplicas formam um conjunto em que um nó \textbf{primário} recebe as escritas e os \textbf{secundários} mantêm cópias dele.
+  \par\vspace{.1\baselineskip}
+  \noindent A cadeia de versões fica \textbf{autoritativa no primário}, e cada escrita nela
+  só é confirmada quando a \textbf{maioria} das réplicas a registra. As
+  leituras de registros podem ser distribuídas aos secundários.
 }
 
 \posterbox[adjusted title = Extensão \textperiodcentered\ sharding,
           equal height group = ext]
           {name=extshard, below=objetivo, column=7, span=6}{
   \begin{center}
-  \scalebox{1.35}{%
-  \begin{tikzpicture}[font=\scriptsize,
-      sh/.style={draw=imesoftblue, thick, rounded corners, fill=white,
-                 minimum width=11mm, minimum height=9mm}]
-    % Caixa delimitadora simétrica em torno de x=0, para centralizar o conteúdo
-    % (os rótulos têm larguras diferentes e deslocariam o centro natural).
-    \useasboundingbox (-5.4,-2.0) rectangle (5.4,2.0);
-    % (a) $out — converge ao shard primário
-    \node[font=\footnotesize\bfseries] at (-3.2,1.5) {\out\ (antes)};
-    \node[sh] (a1) at (-4.4,.4) {s1};
-    \node[sh] (a2) at (-3.2,.4) {s2};
-    \node[sh] (a3) at (-2.0,.4) {s3};
-    \node[sh, fill=imered!18, minimum width=22mm] (at) at (-3.2,-1.3) {temp};
-    \draw[->, thick] (a1) -- (at);
-    \draw[->, thick] (a2) -- (at);
-    \draw[->, thick] (a3) -- (at);
-    % (b) $merge — no lugar (auto-laço: reescreve a si mesmo)
-    \node[font=\footnotesize\bfseries] at (3.2,1.5) {\merge\ (extensão)};
-    \node[sh, fill=InterSCity!20] (b1) at (2.0,-.2) {s1};
-    \node[sh, fill=InterSCity!20] (b2) at (3.2,-.2) {s2};
-    \node[sh, fill=InterSCity!20] (b3) at (4.4,-.2) {s3};
-    \draw[->, thick] ([xshift=-2.2mm]b1.north) to[out=115,in=65,looseness=3.2] ([xshift=2.2mm]b1.north);
-    \draw[->, thick] ([xshift=-2.2mm]b2.north) to[out=115,in=65,looseness=3.2] ([xshift=2.2mm]b2.north);
-    \draw[->, thick] ([xshift=-2.2mm]b3.north) to[out=115,in=65,looseness=3.2] ([xshift=2.2mm]b3.north);
-  \end{tikzpicture}%
-  }
+  \begin{tikzpicture}[font=\footnotesize,
+      box/.style={draw=imesoftblue, very thick, rounded corners, fill=white,
+                  minimum height=12mm, inner xsep=3mm, align=center},
+      shard/.style={draw=imesoftblue, very thick, rounded corners, fill=white,
+                    minimum width=67mm, minimum height=21mm},
+      chunk/.style={draw=imesoftblue, rounded corners=2pt, fill=InterSCity!20,
+                    minimum width=29mm, minimum height=9mm},
+      todos/.style={->, very thick, imesoftblue!45, dashed},
+      alvo/.style={->, ultra thick, imered}]
+    % Linha de cima: a consulta chega ao roteador, que consulta o mapa de faixas.
+    \node[box, fill=imeyellow!30] (rot) at (0,0) {\textbf{Roteador}};
+    \node[box, left=12mm of rot] (q) {consulta\\[-2pt]\texttt{uf = RJ}};
+    \node[box, right=12mm of rot] (cfg)
+         {\textbf{Servidor de configuração}\\[-2pt]{\scriptsize mapa: faixa da chave $\to$ \textit{shard}}};
+    \draw[alvo] (q) -- (rot);
+    \draw[<->, very thick, imesoftblue] (rot) -- (cfg);
+    % Linha de baixo: três shards, cada um com dois chunks (faixas da UF, a chave).
+    \foreach \i/\x/\a/\b in {1/-7.6/AC--BA/CE--GO, 2/0/MA--PE/PI--RJ, 3/7.6/RN--RS/SC--TO} {
+      \node[shard] (s\i) at (\x,-2.9) {};
+      \node[anchor=north, inner sep=2pt] at (s\i.north) {\textbf{Shard \i}};
+      \node[chunk] (s\i a) at (\x-1.6,-3.35) {\a};
+      \node[chunk] (s\i b) at (\x+1.6,-3.35) {\b};
+    }
+    \node[chunk, draw=imered, very thick, fill=imered!15] at (s2b) {PI--RJ};
+    % As setas saem da base do roteador para não cruzar a caixa da consulta.
+    \draw[todos] (rot.south) -- (s1.north);
+    \draw[todos] (rot.south) -- (s3.north);
+    \draw[alvo] (rot.south) -- (s2.north);
+  \end{tikzpicture}
   \end{center}
   \vspace{-.2\baselineskip}
-  A materialização deixa de usar \out{} (que converge a coleção reprocessada toda ao \shard{} primário)
-  e passa a usar \merge{}, com cada \shard{} reescrevendo os seus registros
-  \textbf{no lugar}. Documentos \textbf{sem o campo da chave} são reinseridos em lotes.
+  A \textbf{chave de \shard{}} (aqui, a UF) divide a coleção em blocos
+  (\textit{chunks}) por faixa (\textit{ranged}) ou por \textit{hash} (\textit{hashed});
+  o \textbf{roteador} consulta o mapa e só aciona o \shard{} certo.
+  \par\vspace{.1\baselineskip}
+  \noindent A extensão permite escolher a chave e o tipo;
+  cada \shard{} processa os próprios registros, sem reuni-los num único nó, e a cópia
+  evoluída só muda de \shard{} se a chave for o campo que evolui.
 }
 
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%% LINHA: RESULTADOS %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 
 \posterbox[adjusted title = Resultados \textperiodcentered\ replicação,
-          equal height group = res]
+          height = \resheight]
           {name=resrep, below=extrep, column=1, span=6}{
-  {\centering\includegraphics[width=.88\linewidth]{b1-offloading-leitura}\par}
-  \vspace{1pt}
-  {\footnotesize \textbf{Offloading de leitura} (\textit{preprocess}) aos secundários: \textcolor{imered}{\textbf{+58\%}} de vazão (B1).}\par
-  \vspace{.4\baselineskip}
-  {\centering\includegraphics[width=.88\linewidth]{b4-profundidade-vazao}\par}
-  \vspace{1pt}
-  {\footnotesize \textbf{Sem vencedor fixo:} o \pp{} lidera, mas o \rw{} lê mais rápido e \textbf{inverte} a vantagem conforme a cadeia de evolução se aprofunda (B4).}
+  \begin{minipage}[t]{.48\linewidth}
+    {\centering\includegraphics[width=\linewidth]{poster-b1}\par}
+  \end{minipage}\hfill
+  \begin{minipage}[t]{.48\linewidth}
+    {\centering\includegraphics[width=\linewidth]{poster-b4}\par}
+  \end{minipage}
+  \noindent Ler dos \textbf{secundários} em vez do primário (\pp{}): \textcolor{imered}{\textbf{+58\%}} de vazão.
+  \par\vspace{.4\baselineskip}
+  \noindent \textbf{Sem vencedor fixo:} sem cadeia e com várias evoluções independentes, o \pp{} lidera; numa cadeia de evolução, o \rw{} lidera em todas as profundidades, e a vantagem cresce de 1,5$\times$ para 2,8$\times$.
 }
 
 \posterbox[adjusted title = Resultados \textperiodcentered\ particionamento,
-          equal height group = res]
+          height = \resheight]
           {name=resshard, below=extshard, column=7, span=6}{
-  {\centering\includegraphics[width=.88\linewidth]{s1-custo-operacao}\par}
-  \vspace{1pt}
-  {\footnotesize Só a chave que \textbf{evolui} realoca dados entre \shard{}s (S1); sob baixa cardinalidade o valor dominante vira um \textbf{\textit{jumbo chunk}} e o reequilíbrio é \textcolor{imered}{\textbf{impossível}} (S2).}\par
-  \vspace{.4\baselineskip}
-  {\centering\includegraphics[width=.88\linewidth]{real-s1-operacao}\par}
-  \vspace{1pt}
-  {\footnotesize Corpus real (DATASUS, 2\,→\,3,6 M registros): chaves \textit{hashed} paralelizam; o \rw{} é inviável em consultas amplas.}
+  {\centering\includegraphics[width=.93\linewidth]{poster-s1}\par}
+  \noindent Com a chave no identificador, mais \shard{}s dividem o trabalho; nas demais,
+  as cópias do valor dominante vão a um só \shard{}, o gargalo.
+  \par\vspace{.4\baselineskip}
+  \noindent Só a chave que \textbf{evolui} realoca dados. Sob baixa cardinalidade, o valor
+  dominante vira um \textbf{\textit{jumbo chunk}}, que não se divide nem migra, e o
+  reequilíbrio é \textcolor{imered}{\textbf{impossível}}.
 }
 
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%% CONCLUSÃO %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
