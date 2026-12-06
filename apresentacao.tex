@@ -372,22 +372,24 @@
 % ~1 min. Roteador, mapa de faixas, shards e chunks; ranged x hashed.
 \begin{frame}{Sharded clusters: cada nó guarda uma parte}
   \centering
-  \begin{tikzpicture}[font=\scriptsize,
+  \vspace*{0.8\baselineskip}% desce o diagrama
+  \begin{tikzpicture}[font=\footnotesize,
       shard/.style={draw=imesoftblue, thick, rounded corners=2pt, fill=white,
-                    minimum width=37mm, minimum height=11mm},
+                    minimum width=41mm, minimum height=14mm},
       chunk/.style={draw=imesoftblue, rounded corners=1pt, fill=InterSCity!20,
-                    minimum width=15mm, minimum height=4.5mm, font=\tiny},
+                    minimum width=17mm, minimum height=5.5mm, font=\scriptsize},
       todos/.style={-{Stealth[length=2mm]}, thick, imesoftblue!45, dashed}]
     \node[noprim] (rot) at (0,0) {\textbf{roteador}};
-    \node[no, left=8mm of rot] (q) {consulta\\\texttt{uf = \q{RJ}}};
-    \node[no, right=8mm of rot] (cfg) {\textbf{servidor de configuração}\\mapa: faixa da chave $\to$ \shard{}};
+    \node[no, left=9mm of rot] (q) {consulta\\\texttt{uf = \q{RJ}}};
+    \node[no, right=9mm of rot] (cfg) {\textbf{servidor de configuração}\\mapa: faixa da chave $\to$ \shard{}};
     \draw[setaalvo] (q) -- (rot);
     \draw[{Stealth[length=2mm]}-{Stealth[length=2mm]}, thick, imesoftblue] (rot) -- (cfg);
-    \foreach \i/\x/\a/\b in {1/-4.4/AC--BA/CE--GO, 2/0/MA--PE/PI--RJ, 3/4.4/RN--RS/SC--TO} {
-      \node[shard] (s\i) at (\x,-1.75) {};
-      \node[anchor=north, inner sep=1.5pt] at (s\i.north) {\textbf{shard \i}};
-      \node[chunk] (s\i a) at (\x-.85,-2) {\a};
-      \node[chunk] (s\i b) at (\x+.85,-2) {\b};
+    % caixa do shard centrada em y=-2.15; título e chunks simétricos em torno do centro
+    \foreach \i/\x/\a/\b in {1/-4.7/AC--BA/CE--GO, 2/0/MA--PE/PI--RJ, 3/4.7/RN--RS/SC--TO} {
+      \node[shard] (s\i) at (\x,-2.15) {};
+      \node at (\x,-1.85) {\textbf{shard \i}};
+      \node[chunk] (s\i a) at (\x-.95,-2.4) {\a};
+      \node[chunk] (s\i b) at (\x+.95,-2.4) {\b};
     }
     \node[chunk, draw=imered, thick, fill=imered!15] at (s2b) {PI--RJ};
     \draw[todos] (rot.south) -- (s1.north);
@@ -410,13 +412,13 @@
 \begin{frame}{Extensão para sharding}
   \centering
   \begin{tikzpicture}[font=\scriptsize, est/.style={no, minimum height=9mm, text width=23mm}]
-    \node[rotulo, anchor=west] at (-1.3,.95) {\textbf{pipeline de agregação}: os documentos passam por estágios, dentro do servidor};
+    \node[rotulo, anchor=west] at (-1.3,1.25) {\textbf{pipeline de agregação}};
     \node[colecao, minimum width=17mm] (c) at (0,0) {coleção\\processada};
     \node[est, right=5mm of c] (m) {\texttt{\$match}\\cópias afetadas};
-    \node[est, right=5mm of m] (s) {\texttt{\$set}\\valor evoluído e\\nova faixa de versões};
-    \node[est, right=5mm of s] (u) {\texttt{\$unset \_id}\\vira cópia nova};
-    \node[op, right=5mm of u, minimum height=9mm] (d) {destino?};
-    \draw[seta] (c) -- (m); \draw[seta] (m) -- (s); \draw[seta] (s) -- (u); \draw[seta] (u) -- (d);
+    \node[est, right=5mm of m] (u) {\texttt{\$unset \_id}\\vira cópia nova};
+    \node[est, right=5mm of u] (s) {\texttt{\$set}\\valor evoluído e\\nova faixa de versões};
+    \node[op, right=5mm of s, minimum height=9mm] (d) {destino?};
+    \draw[seta] (c) -- (m); \draw[seta] (m) -- (u); \draw[seta] (u) -- (s); \draw[seta] (s) -- (d);
     % antes: $out
     \begin{scope}[yshift=-2.55cm, sh/.style={no, minimum width=11mm, minimum height=6mm}]
       \node[font=\small\bfseries, anchor=west] at (-1.3,.95) {antes: \texttt{\$out}};
@@ -441,30 +443,29 @@
 
   \vspace{.3\baselineskip}
   \raggedright\footnotesize
-  Documentos sem o campo da chave seriam recusados pelo \texttt{\$merge}: o
-  \textit{driver} os reinsere em lotes.
+  Documentos sem o campo da chave são reinseridos em lotes pelo \textit{driver}.
 \end{frame}
 
 % ~45 s. A pergunta P2 em um desenho: a fusão muda o registro de shard.
-\begin{frame}{E se a chave de shard for o campo que evolui?}
+\begin{frame}{Chave de shard como o campo que evolui}
   \centering
-  \begin{tikzpicture}[font=\scriptsize,
+  \begin{tikzpicture}[font=\footnotesize,
       shard/.style={draw=imesoftblue, thick, rounded corners=2pt, fill=white,
-                    minimum width=40mm, minimum height=17mm},
+                    minimum width=42mm, minimum height=20mm},
       chunk/.style={draw=imesoftblue, rounded corners=1pt, fill=InterSCity!20,
-                    minimum width=17mm, minimum height=10mm, anchor=north},
-      reg/.style={draw=gray, fill=white, rounded corners=1pt, font=\scriptsize\ttfamily,
+                    minimum width=18.5mm, minimum height=12mm, anchor=north},
+      reg/.style={draw=gray, fill=white, rounded corners=1pt, font=\footnotesize\ttfamily,
                   inner sep=1.5pt}]
-    \foreach \i/\x/\a/\b in {1/0/AC--BA/CE--GO, 2/4.8/MA--PE/PI--RJ, 3/9.6/RN--RS/SC--TO} {
+    \foreach \i/\x/\a/\b in {1/0/AC--BA/CE--GO, 2/4.9/MA--PE/PI--RJ, 3/9.8/RN--RS/SC--TO} {
       \node[shard] (s\i) at (\x,0) {};
       \node[anchor=north, inner sep=2pt] at (s\i.north) {\textbf{shard \i}};
-      \node[chunk] (s\i a) at (\x-.95,.35) {};
-      \node[chunk] (s\i b) at (\x+.95,.35) {};
-      \node[anchor=north, font=\tiny] at (s\i a.north) {\a};
-      \node[anchor=north, font=\tiny] at (s\i b.north) {\b};
+      \node[chunk] (s\i a) at (\x-1.03,.4) {};
+      \node[chunk] (s\i b) at (\x+1.03,.4) {};
+      \node[anchor=north, font=\scriptsize] at (s\i a.north) {\a};
+      \node[anchor=north, font=\scriptsize] at (s\i b.north) {\b};
     }
-    \node[reg, draw=imered, thick] (gb) at ($(s1b.center)+(0,-.12)$) {uf: GB};
-    \node[reg, draw=InterSCity, thick, fill=InterSCity!12] (rj) at ($(s2b.center)+(0,-.12)$) {uf: RJ};
+    \node[reg, draw=imered, thick] (gb) at ($(s1b.center)+(0,-.15)$) {uf: GB};
+    \node[reg, draw=InterSCity, thick, fill=InterSCity!12] (rj) at ($(s2b.center)+(0,-.15)$) {uf: RJ};
     \draw[setaalvo] (gb.south) to[out=-70, in=-110, looseness=.9]
       node[below, rotulo, text=imered] {fusão Guanabara $\to$ Rio de Janeiro: a cópia evoluída \textbf{muda de \shard{}}} (rj.south);
   \end{tikzpicture}
@@ -472,9 +473,9 @@
   \vspace{.4\baselineskip}
   \raggedright\small
   \begin{lista}
-    \item Com a chave na UF, o campo que evolui, a operação \alert{realoca
-          fisicamente} os registros entre os \shard{}s.
-    \item Com a chave em um campo estável (por exemplo, o ano), a cópia fica onde está.
+    \item Chave no \textbf{campo que evolui}: há uma \alert{realocação
+          física} dos registros entre os \shard{}s.
+    \item Chave em um \textbf{campo estável}: a cópia permanece no mesmo lugar.
   \end{lista}
 \end{frame}
 
@@ -484,20 +485,20 @@
 \begin{frame}{Método experimental}
   \small
   \begin{columns}[t]
-    \column{.48\textwidth}
+    \column{.46\textwidth}
       \textbf{Replicação} \hfill 1, 3 e 5 nós\par\vspace{2pt}
       \begin{tabular}{@{}>{\bfseries\color{imesoftblue}}l l@{}}
         B1 & leitura nos secundários \\
-        B2 & custo da durabilidade \\
+        B2 & custo da durabilidade (\textit{write concern})\\
         B3 & estratégia $\times$ distribuição \\
         B4 & profundidade da cadeia \\
       \end{tabular}
-    \column{.48\textwidth}
+    \column{.50\textwidth}
       \textbf{Particionamento} \hfill 1, 4 e 7 \shard{}s\par\vspace{2pt}
       \begin{tabular}{@{}>{\bfseries\color{imesoftblue}}l l@{}}
         S1 & custo de aplicar uma operação \\
         S2 & reequilíbrio pelo balanceador \\
-        S3 & roteamento da consulta \\
+        S3 & roteamento da consulta (\textit{broadcast x target})\\
         S4 & estratégia $\times$ escala \\
         S5 & documentos sem a chave \\
       \end{tabular}
@@ -529,7 +530,7 @@
       \includegraphics[width=\linewidth]{slides2-b4}
 
       \raggedright\small
-      Com operações independentes (B3), o \pp{} vence; \alert{encadeadas}, o
+      Com operações independentes (B3), o \pp{} vence. Com \alert{encadeadas}, o
       \rw{} lidera, e a vantagem cresce de 1,5$\times$ para 2,8$\times$.
   \end{columns}
 \end{frame}
@@ -546,14 +547,13 @@
         \item Só com a chave no \alert{identificador} mais \shard{}s dividem o
               trabalho (12,2 $\to$ 2,8 s).
         \item Nas demais, as cópias do valor dominante vão a um só \shard{}, o gargalo.
-        \item Só a chave que \alert{evolui} realoca dados: de 67\% a 100\% das cópias
-              (\textit{hashed}, 4 e 7 \shard{}s).
+        \item Só a chave que \alert{evolui} efetivamente realoca dados.
       \end{lista}
   \end{columns}
 \end{frame}
 
 % ~45 s. P2, parte 2: por que o balanceador não conserta.
-\begin{frame}{Por que o reequilíbrio falha: o jumbo chunk}
+\begin{frame}{Falha no reequilíbrio}
   \centering
   \begin{tikzpicture}[font=\scriptsize,
       shard/.style={draw=imesoftblue, thick, rounded corners=2pt, fill=white,
@@ -591,7 +591,7 @@
     \item O balanceador só move \textit{chunks} inteiros, e um \textit{chunk} só se divide
           entre valores \alert{distintos} da chave.
     \item O valor dominante passa do limite e vira um \alert{jumbo chunk}: não se
-          divide nem migra, e o desequilíbrio fica (7 \shard{}s: 3,37 $\to$ 3,32).
+          divide nem migra, e o desequilíbrio se mantém (7 \shard{}s: 3,37 $\to$ 3,32).
   \end{lista}
 \end{frame}
 
@@ -600,13 +600,13 @@
 % ~1 min.
 \begin{frame}{Conclusão}
   \small
-  \begin{itemize}\setlength{\itemsep}{4pt}
-    \item[\textbf{P1}] \textbf{Não há vencedor fixo.} O \pp{} lidera com operações
-          independentes, ler dos secundários dá +58\% de vazão, e cadeias profundas
-          viram o jogo a favor do \rw{}. No corpus real, porém, o \rw{} é
+  \begin{itemize}\setlength{\itemsep}{12pt}
+    \item[\textbf{P1}] {\color{imesoftblue!75!black}\textbf{\textit{A distribuição muda qual estratégia vence? Em quais cenários?}}}\\[3pt]
+          \textbf{Não há vencedor fixo.} O \pp{} lidera com operações independentes, mas
+          cadeias profundas favorecem o \rw{}. Entretanto, em corpus maiores, como o real, o \rw{} é
           impraticável em consultas amplas sobre milhões de registros.
-    \item[\textbf{P2}] \textbf{Sim, a evolução move dados.} Se a chave de \shard{} é o
-          campo que evolui, cada operação realoca registros, e o desequilíbrio pode
+    \item[\textbf{P2}] {\color{imesoftblue!75!black}\textbf{\textit{A evolução semântica obriga um dado a migrar de um nó para outro?}}}\\[3pt]
+          \textbf{Sim}, se a chave de \shard{} é o campo que evolui, cada operação realoca registros, e o desequilíbrio pode
           ser irreparável. A chave deve ficar \alert{fora} do campo que evolui.
   \end{itemize}
 \end{frame}
@@ -616,22 +616,32 @@
 
 \appendix
 
-\begin{frame}{Reserva: estratégia $\times$ distribuição (B3)}
-  \centering
-  \includegraphics[width=\textwidth,height=.82\textheight,keepaspectratio]{b3-estrategia-distribuicao}
-\end{frame}
-
-\begin{frame}{Reserva: custo da durabilidade (B2)}
+\begin{frame}{Apêndice: custo da durabilidade (B2)}
   \centering
   \includegraphics[width=\textwidth,height=.82\textheight,keepaspectratio]{b2-custo-durabilidade}
 \end{frame}
 
-\begin{frame}{Reserva: reequilíbrio (S2)}
+\begin{frame}{Apêndice: estratégia $\times$ distribuição (B3)}
+  \centering
+  \includegraphics[width=\textwidth,height=.82\textheight,keepaspectratio]{b3-estrategia-distribuicao}
+\end{frame}
+
+\begin{frame}{Apêndice: custo de preparação sob cadeia (B4)}
+  \centering
+  \includegraphics[width=\textwidth,height=.82\textheight,keepaspectratio]{b4-profundidade-setup}
+\end{frame}
+
+\begin{frame}{Apêndice: reequilíbrio (S2)}
   \centering
   \includegraphics[width=\textwidth,height=.82\textheight,keepaspectratio]{s2-reequilibrio}
 \end{frame}
 
-\begin{frame}{Reserva: roteamento no corpus real (S3)}
+\begin{frame}{Apêndice: estratégia $\times$ escala (S4)}
+  \centering
+  \includegraphics[width=\textwidth,height=.82\textheight,keepaspectratio]{s4-estrategia-escala}
+\end{frame}
+
+\begin{frame}{Apêndice: roteamento no corpus real (S3)}
   \centering
   \includegraphics[width=\textwidth,height=.82\textheight,keepaspectratio]{real-s3-direcionamento}
 \end{frame}
