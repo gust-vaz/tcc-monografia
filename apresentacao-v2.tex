@@ -1,0 +1,639 @@
+% Versão 2: mesma apresentação, com paleta fria (inspirada em Nord) e capa
+% própria. Gráficos em figuras/slides2-*.png, de scripts/slides2_plots.py.
+%
+% Apresentação (até 12 min) — TCC: Gerenciamento da Evolução Semântica em
+% Bancos de Dados Distribuídos. Gustavo Vaz Pinto — Orientadora: Prof.ª Dr.ª
+% Kelly Braghetto — IME-USP, 2026.
+% Construída sobre o modelo IME (imegoodies + imelooks [slides], tema metropolis).
+%
+% Os gráficos vêm de scripts/slides_plots.py (figuras/slides-*.png), gerados no
+% tamanho em que aparecem no slide. Cada quadro traz, em comentário, o tempo
+% sugerido de fala; a soma dos quadros principais fica perto de 12 minutos.
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%% PREÂMBULO %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+\documentclass[
+  xcolor={hyperref,svgnames,x11names,table},
+  hyperref={pdfencoding=unicode,plainpages=false,pdfpagelabels=true,breaklinks=true},
+  english,brazilian,12pt,aspectratio=169,
+]{beamer}
+
+\usepackage{imegoodies}
+\usepackage[slides,hidelinks]{imelooks}
+
+\usetikzlibrary{positioning, arrows.meta, calc, shapes.geometric, babel}
+
+% Paleta fria (v2). Os esquemas usam os nomes de cor do modelo IME; aqui eles
+% são redefinidos, então todos os diagramas mudam de cor sem tocar no código.
+\definecolor{nordescuro}{HTML}{2E3440}
+\definecolor{nordmedio}{HTML}{3B4252}
+\definecolor{nordfundo}{HTML}{F5F7FA}
+\definecolor{nordgelo}{HTML}{88C0D0}
+\definecolor{imesoftblue}{HTML}{5E81AC}
+\definecolor{imered}{HTML}{BF616A}
+\definecolor{imeyellow}{HTML}{EBCB8B}
+\definecolor{InterSCity}{HTML}{4C9A8A}
+\definecolor{DarkInterSCity}{HTML}{2F6B5F}
+
+\setbeamercolor{normal text}{fg=nordescuro}
+\setbeamercolor{background canvas}{bg=nordfundo}
+\setbeamercolor{structure}{fg=imesoftblue}
+\setbeamercolor{alerted text}{fg=imered}
+\setbeamercolor{palette primary}{fg=white, bg=nordescuro}
+\setbeamercolor{frametitle}{fg=white, bg=nordescuro}
+\setbeamercolor{progress bar}{fg=nordgelo, bg=nordmedio}
+\setbeamercolor{progress bar in head/foot}{fg=nordgelo, bg=nordmedio}
+\setbeamercolor{separation line}{bg=nordgelo, fg=}
+\setbeamercolor{page number in head/foot}{fg=nordmedio}
+
+\graphicspath{{figuras/},{logos/}}
+
+\babeltags{br = brazilian, en = english}
+
+% O tema põe o primeiro nível das listas em negrito, pensado para itens curtos;
+% aqui os itens são frases, então ficam no peso normal e mais próximos.
+\setbeamerfont{itemize/enumerate body}{series=\mdseries}
+
+% O modelo encurta as linhas de propósito (folga de até .3\textwidth à direita)
+% para evitar última linha curta; com isso, palavras que caberiam descem para a
+% linha seguinte. Aqui voltamos ao alinhamento à esquerda usual: a linha vai até
+% o fim do quadro e só quebra quando a palavra não cabe.
+\RaggedRightRightskip 0pt plus 2em\relax
+\RaggedRightParfillskip 0pt plus 1fil\relax
+\newenvironment{lista}{\begin{itemize}\setlength{\itemsep}{3pt}}{\end{itemize}}
+
+% Atalhos para os termos recorrentes.
+\newcommand{\rw}{\textit{rewrite}}
+\newcommand{\pp}{\textit{preprocess}}
+\newcommand{\shard}{\textit{shard}}
+\newcommand{\q}[1]{\textquotedbl#1\textquotedbl}
+
+% Estilos comuns dos esquemas.
+\tikzset{
+  no/.style={draw=imesoftblue, thick, rounded corners=2pt, fill=white,
+             align=center, inner sep=3pt},
+  noprim/.style={no, fill=imeyellow!30},
+  op/.style={draw=imered, thick, rounded corners=2pt, fill=imered!8,
+             align=center, inner sep=3pt, font=\scriptsize\bfseries},
+  colecao/.style={cylinder, shape border rotate=90, aspect=.18, draw=imesoftblue,
+                  thick, fill=imesoftblue!8, align=center, font=\scriptsize,
+                  minimum width=19mm, minimum height=11mm},
+  seta/.style={-{Stealth[length=2mm]}, thick, imesoftblue},
+  setaalvo/.style={-{Stealth[length=2.2mm]}, very thick, imered},
+  rotulo/.style={font=\scriptsize, align=center},
+}
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%% METADADOS %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+\title{Gerenciamento da Evolução Semântica\\em Bancos de Dados Distribuídos}
+\subtitle{Trabalho de Conclusão de Curso}
+\author{Gustavo Vaz Pinto}
+\institute{Orientadora: Prof.\textsuperscript{a}~Dr.\textsuperscript{a}~Kelly Braghetto\\
+           Bacharelado em Ciência da Computação \textbullet\ IME-USP}
+\date{2026}
+
+
+\qrcodeurl{https://github.com/gust-vaz/semantic_heterogeneous_extended}
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%% INÍCIO DOS SLIDES %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+\begin{document}
+
+% Capa própria (v2): faixa escura à esquerda, título e dados ao centro e
+% logotipos no canto inferior direito.
+\begin{frame}[plain]
+  \begin{tikzpicture}[remember picture, overlay]
+    % painel e filete
+    \fill[nordescuro] (current page.north west) rectangle
+      ([xshift=.14\paperwidth]current page.south west);
+    \fill[nordgelo] ([xshift=.14\paperwidth]current page.north west) rectangle
+      ([xshift=.14\paperwidth+1.2mm]current page.south west);
+    % logotipos no canto inferior direito (USP acima, IME abaixo)
+    \node[anchor=south east, inner sep=0pt] (ime) at
+      ([xshift=-7mm, yshift=6mm]current page.south east)
+      {\includegraphics[height=8mm]{ime-logo}};
+    \node[anchor=south east, inner sep=0pt] at ([yshift=4mm]ime.north east)
+      {\includegraphics[height=5.5mm]{usp-logo}};
+    % texto
+    \node[anchor=west, text width=.72\paperwidth, align=left] at
+      ([xshift=.2\paperwidth, yshift=.55\paperheight]current page.south west) {%
+        {\color{imesoftblue}\scriptsize\bfseries TRABALHO DE CONCLUSÃO DE CURSO}\par\vspace{3mm}
+        {\color{nordescuro}\Large\bfseries Gerenciamento da Evolução\\Semântica em Bancos de\\Dados Distribuídos\par}
+        \vspace{2.5mm}{\color{nordgelo}\rule{22mm}{1.2mm}}\par\vspace{4mm}
+        {\color{nordescuro}\normalsize Gustavo Vaz Pinto\par}\vspace{1mm}
+        {\color{nordmedio}\footnotesize Orientadora: Prof.\textsuperscript{a}~Dr.\textsuperscript{a}~Kelly Braghetto\par}
+        \vspace{4mm}
+        {\color{nordmedio}\scriptsize Bacharelado em Ciência da Computação \textbullet\ IME-USP \textbullet\ 2026\par}};
+  \end{tikzpicture}
+\end{frame} % ~15 s
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%% CONTEXTO %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+% ~1 min. A ideia central: a estrutura não muda, o significado muda.
+\begin{frame}{Evolução semântica}
+  Coleções que duram décadas mudam de \alert{significado} sem mudar de
+  \alert{estrutura}. \\ O campo é o mesmo, mas o que o valor representa mudou.
+
+  \centering
+  \begin{tikzpicture}[
+      reg/.style={draw=gray!70, rounded corners=2pt, fill=white, font=\scriptsize,
+                  minimum width=21mm, minimum height=5.5mm},
+      achou/.style={reg, draw=InterSCity, very thick, fill=InterSCity!15},
+      perdeu/.style={reg, dashed, text=gray}]
+    \draw[seta, gray] (0,0) -- (12.6,0) node[right, rotulo, text=gray] {ano};
+    \foreach \x/\a in {1.3/2008, 3.9/2012, 8.4/2018, 11/2022}
+      \draw[gray] (\x,.08) -- (\x,-.08) node[below, rotulo, text=gray] {\a};
+    \draw[imered, very thick, densely dashed] (6.15,-.35) -- (6.15,2.1)
+      node[above, rotulo, text=imered] {\textbf{2016}: tradução};
+    \node[perdeu] at (1.3,.65) {\q{Moji Mirim}};
+    \node[perdeu] at (1.3,1.35) {\q{Moji Mirim}};
+    \node[perdeu] at (3.9,.65) {\q{Moji Mirim}};
+    \node[achou] (r1) at (8.4,.65) {\q{Mogi Mirim}};
+    \node[achou] at (8.4,1.35) {\q{Mogi Mirim}};
+    \node[achou] at (11,.65) {\q{Mogi Mirim}};
+    \node[no, font=\scriptsize] (q) at (9.7,2.75)
+      {consulta: \texttt{municipio = \q{Mogi Mirim}}};
+    \draw[setaalvo, InterSCity] (q.south) -- ++(0,-.45);
+    \node[rotulo, text=imered] at (2.6,2.2) {fora da resposta,\\embora seja a mesma cidade};
+  \end{tikzpicture}
+
+  \vspace{-.3\baselineskip}
+  \raggedright
+  Uma consulta ingênua por um único termo recupera só \alert{parte} dos
+  registros. \\ Outro exemplo: a CID-9 (Classificação Internacional de Doenças) virou CID-10 nos óbitos do DATASUS (1996).
+\end{frame}
+
+% ~45 s. Os três tipos de operação e a cadeia de versões que o MellowDB guarda.
+\begin{frame}{Operações semânticas}
+  \centering
+  \begin{tikzpicture}[val/.style={no, font=\scriptsize, minimum height=6mm}]
+    % tradução
+    \node[val] (t1) at (0,1.5) {Moji Mirim};
+    \node[op]  (t)  at (0,.4)  {tradução\\[-1pt]{\mdseries 2016}};
+    \node[val] (t2) at (0,-.7) {Mogi Mirim};
+    \draw[seta] (t1) -- (t); \draw[seta] (t) -- (t2);
+    % fusão
+    \node[val] (f1) at (3.1,1.5) {Guanabara};
+    \node[val] (f2) at (5.7,1.5) {Rio de Janeiro};
+    \node[op]  (f)  at (4.4,.4)  {fusão\\[-1pt]{\mdseries 1975}};
+    \node[val] (f3) at (4.4,-.7) {Rio de Janeiro};
+    \draw[seta] (f1) -- (f); \draw[seta] (f2) -- (f); \draw[seta] (f) -- (f3);
+    % divisão: caso real do DATASUS (CID-9 -> CID-10), de
+    % dataset/MellowDB_experiments/semantic_operations/operations_cid9_cid10.csv, l. 103-104
+    \node[val] (d1) at (10.4,1.5) {Bronquite crônica, enfisema\\e asma \textcolor{gray}{(CID-9 323)}};
+    \node[op]  (d)  at (10.4,.4)  {divisão\\[-1pt]{\mdseries 1996}};
+    \node[val] (d2) at (8.65,-.75) {Asma\\\textcolor{gray}{(CID-10 076.1)}};
+    \node[val] (d3) at (11.65,-.75) {Doenças crônicas das vias\\aéreas inferiores \textcolor{gray}{(076)}};
+    \draw[seta] (d1) -- (d); \draw[seta] (d) -- (d2); \draw[seta] (d) -- (d3);
+    % cadeia de versões
+    \begin{scope}[yshift=-2.05cm, ver/.style={circle, draw=imesoftblue, thick,
+                  fill=imeyellow!30, font=\scriptsize\bfseries, inner sep=1.5pt}]
+      \node[ver] (v1) at (1.4,0) {v1};
+      \node[ver] (v2) at (4.6,0) {v2};
+      \node[ver] (v3) at (7.8,0) {v3};
+      \node[ver] (v4) at (11,0)  {v4};
+      \draw[seta] (v1) -- node[above, rotulo] {fusão (1975)} (v2);
+      \draw[seta] (v2) -- node[above, rotulo] {divisão (1996)} (v3);
+      \draw[seta] (v3) -- node[above, rotulo] {tradução (2016)} (v4);
+      \node[rotulo, anchor=east] at (.9,0) {\textbf{cadeia de}\\\textbf{versões}};
+    \end{scope}
+  \end{tikzpicture}
+
+  \vspace{.2\baselineskip}
+  \raggedright
+  O MellowDB~\citetext{Nepomuceno \& Braghetto, 2026} é um \textit{middleware}
+  sobre o MongoDB que guarda cada operação como um nó da \alert{cadeia de
+  versões} e consulta a coleção como se ela fosse homogênea.
+\end{frame}
+
+% ~1 min 15 s. Onde cada estratégia paga o custo: leitura ou escrita.
+\begin{frame}{Estratégias: reescrever a consulta ou pré-processar os dados}
+  \centering
+  \begin{tikzpicture}[font=\footnotesize,
+      op/.append style={font=\footnotesize\bfseries},
+      colecao/.append style={font=\footnotesize, minimum width=21mm, minimum height=12mm}]
+    % rewrite: a consulta é reescrita (embaixo) e roda sobre a coleção bruta
+    \node[anchor=west, font=\small\bfseries] at (0,2.95) {\rw{} \mdseries(custo na \alert{leitura})};
+    \node[no, anchor=west] (q1) at (0,2.05) {consulta\\\texttt{municipio = \q{Mogi Mirim}}};
+    \node[op, right=6mm of q1] (o1) {reescreve\\pela cadeia};
+    \node[no, font=\footnotesize\ttfamily, align=left, anchor=north west, inner sep=3pt] (p1)
+      at ([xshift=25mm, yshift=-4.5mm]q1.south west |- o1.south)
+      {(municipio = \q{Mogi Mirim} $\land$ ano $\geq$ 2016) $\lor$\\
+       (municipio = \q{Moji Mirim} $\land$ ano $<$ 2016)};
+    \node[colecao, anchor=west] (c1) at ([xshift=6mm]p1.east) {coleção\\bruta};
+    \node[rotulo, right=2mm of c1, text=gray] {dados\\intactos};
+    \draw[seta] (q1) -- (o1);
+    \draw[seta] (o1.south) -- (o1.south |- p1.north);
+    \draw[seta] (p1) -- (c1);
+    % Depois da busca, cada registro devolvido é levado à semântica mais recente
+    % (no servidor: $replaceRoot com $reduce sobre as evoluções; Collection.py,
+    % __latest_version_projection). Custo ~ registros devolvidos x evoluções; o
+    % preprocess não tem este passo, porque já pagou a tradução na escrita.
+    \node[op] (t1) at ([yshift=3.5mm]c1 |- o1) {projeta cada registro\\para a versão atual\\[-1pt]
+      {\mdseries\scriptsize custo por registro devolvido}};
+    \draw[seta] (c1) -- (t1);
+    % preprocess: a escrita materializa as cópias; a consulta lê direto
+    \node[anchor=west, font=\small\bfseries] at (0,-.5) {\pp{} \mdseries(custo na \alert{escrita})};
+    \node[no, anchor=west] (q2) at (0,-1.75) {nova operação\\ou novo registro};
+    \node[op, right=5mm of q2] (o2) {materializa\\cópias};
+    \node[colecao, right=5mm of o2] (c2) {coleção\\processada};
+    \node[no, right=5mm of c2, yshift=5.5mm] (k1)
+      {\texttt{\q{Moji Mirim}}\\válida em [v1, v2)};
+    \node[no, right=5mm of c2, yshift=-5.5mm, draw=InterSCity, fill=InterSCity!12] (k2)
+      {\texttt{\q{Mogi Mirim}}\\válida em [v2, $\infty$)};
+    \node[no, right=7mm of k2] (q3) {consulta lê\\a versão atual};
+    \draw[seta] (q2) -- (o2); \draw[seta] (o2) -- (c2);
+    \draw[gray] (c2.east) -- (k1.west); \draw[gray] (c2.east) -- (k2.west);
+    \draw[setaalvo, InterSCity] (q3) -- (k2);
+  \end{tikzpicture}
+
+  \vspace{.1\baselineskip}
+  \raggedright
+  \textbf{Limitação:} o MellowDB foi projetado para um \alert{único nó}.
+\end{frame}
+
+% ~1 min. As duas formas de distribuir e as perguntas do trabalho.
+\begin{frame}{Objetivos}
+  \centering
+  \begin{tikzpicture}[srv/.style={draw=imesoftblue, thick, rounded corners=2pt,
+                      fill=white, minimum width=19mm, minimum height=10mm},
+                      dado/.style={draw=imesoftblue, fill=imesoftblue!20,
+                      minimum size=4.6mm, inner sep=0pt, font=\scriptsize\bfseries}]
+    % replicação
+    \node[font=\small\bfseries] at (2.5,1.25) {Replicação: cópias};
+    \foreach \x in {0,2.5,5} {
+      \node[srv] at (\x,.3) {};
+      \node[dado] at (\x-.55,.3) {A}; \node[dado] at (\x,.3) {B}; \node[dado] at (\x+.55,.3) {C};
+    }
+    \node[rotulo, font=\footnotesize] at (2.5,-.55) {mais leituras em paralelo e tolerância a falhas};
+    % particionamento
+    \node[font=\small\bfseries] at (10.2,1.25) {Particionamento: partes};
+    \foreach \x/\d in {7.7/A,10.2/B,12.7/C} {
+      \node[srv] at (\x,.3) {};
+      \node[dado] at (\x,.3) {\d};
+    }
+    \node[rotulo, font=\footnotesize] at (10.2,-.55) {mais capacidade: cada nó guarda só uma parte};
+  \end{tikzpicture}
+
+  \vspace{.5\baselineskip}
+  \raggedright
+  \textbf{Objetivo:} estender o MellowDB a \alert{replica sets} e
+  \alert{sharded clusters} do MongoDB e medir o custo dessa transição.
+
+  \vspace{.3\baselineskip}
+  \small
+  \begin{itemize}\setlength{\itemsep}{3pt}
+    \item[\textbf{P1}] A distribuição muda qual estratégia (\rw{} ou \pp{}) vence? Em quais cenários?
+    \item[\textbf{P2}] A evolução semântica obriga um dado a \alert{migrar} de um nó para outro?
+  \end{itemize}
+\end{frame}
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%% REPLICAÇÃO %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+% ~1 min. Quórum: uma escrita só vale quando a maioria a tem.
+\begin{frame}{Replica sets: a escrita confirmada pela maioria}
+  \begin{columns}[c]
+    \column{.5\textwidth}
+      \centering
+      \begin{tikzpicture}[font=\scriptsize, passo/.style={circle, fill=imered,
+                          text=white, font=\tiny\bfseries, inner sep=1pt}]
+        % Vertical: cliente em cima, primário no meio, secundários embaixo.
+        \node[no, minimum width=16mm, minimum height=8mm] (cli) at (0,2.5) {cliente};
+        \node[noprim, minimum width=18mm, minimum height=8mm] (pri) at (0,.8) {\textbf{primário}};
+        \node[no, minimum width=17mm, minimum height=8mm] (s1) at (-1.5,-1.1) {secundário};
+        \node[no, minimum width=17mm, minimum height=8mm] (s2) at (1.5,-1.1) {secundário};
+        \draw[seta] ([xshift=-2.5mm]cli.south) -- node[left] {\tikz\node[passo]{1}; escrita} ([xshift=-2.5mm]pri.north);
+        \draw[seta, imered] ([xshift=2.5mm]pri.north) -- node[right] {\tikz\node[passo]{4}; ok} ([xshift=2.5mm]cli.south);
+        \draw[seta] ([xshift=-5mm]pri.south) -- node[left] {\tikz\node[passo]{2}; \textit{oplog}} ([xshift=-2mm]s1.north);
+        \draw[seta, imered] ([xshift=3mm]s1.north) to[bend right=25]
+          node[pos=.55, right] {\tikz\node[passo]{3}; recebi} ([xshift=-1mm]pri.south);
+        \draw[seta, densely dashed] ([xshift=5mm]pri.south) -- ([xshift=2mm]s2.north);
+        \node[rotulo, text=imered, right=2mm of pri] {2 de 3 =\\maioria};
+      \end{tikzpicture}
+    \column{.5\textwidth}
+      \small
+      Na escrita, há o \textit{write concern}:
+      \begin{lista}
+        \item \texttt{w:1} confirma quando o primário grava
+        \item \texttt{w:majority} espera a \alert{maioria} (quórum)
+      \end{lista}
+      \vspace{.4\baselineskip}
+      Na leitura: 
+      \begin{lista}
+        \item \textit{read preference} escolhe o nó (primário ou secundário)
+        \item \textit{read concern} diz o quanto o dado precisa estar confirmado
+      \end{lista}
+  \end{columns}
+\end{frame}
+
+% ~45 s. A cadeia é a fonte de verdade; os registros podem vir de qualquer réplica.
+\begin{frame}{Extensão para replica sets}
+  \centering
+  \begin{tikzpicture}[font=\scriptsize]
+    \node[no, minimum width=26mm, minimum height=10mm, fill=imesoftblue!8] (mel) at (5.4,2)
+      {\textbf{MellowDB}};
+    \node[noprim, minimum width=26mm, minimum height=10mm] (pri) at (0,0)
+      {\textbf{primário}\\cadeia de versões};
+    \node[no, minimum width=26mm, minimum height=10mm] (sec) at (10.8,0)
+      {\textbf{secundário}\\registros};
+    \draw[seta] (pri) -- node[below, rotulo] {replicação} (sec);
+    \draw[setaalvo] ([xshift=2mm]mel.south west) -- ([xshift=-4mm]pri.north)
+      node[pos=.5, above left, rotulo, text=imered] {aplica operação com \\\texttt{w:majority}};
+    \draw[seta] ([xshift=-3mm]pri.north east) -- ([xshift=-2mm]mel.south)
+      node[pos=.45, below right, rotulo] {lê a cadeia (sempre atual)};
+    \draw[seta, InterSCity, very thick] (sec.north) -- ([xshift=6mm]mel.south)
+      node[pos=.5, above right, rotulo, text=DarkInterSCity] {lê os registros\\(pode estar atrasado)};
+  \end{tikzpicture}
+
+  \vspace{\baselineskip}
+  \small
+  \begin{columns}[T]
+    \begin{column}{.48\textwidth}
+      \raggedright
+      \textbf{Cadeia de versões:}
+      \begin{lista}
+        \item Sempre lida do nó primário
+        \item Confirmada apenas quando a maioria dos nós a registra
+      \end{lista}
+    \end{column}
+    \begin{column}{.48\textwidth}
+      \raggedright
+      \textbf{Registros:}
+      \begin{lista}
+        \item Podem ser lidos dos nós secundários ou primário
+      \end{lista}
+    \end{column}
+  \end{columns}
+  \vspace{-.6\baselineskip}% compensa o espaço extra acima, para a centralização vertical não subir o diagrama
+\end{frame}
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%% SHARDING %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+% ~1 min. Roteador, mapa de faixas, shards e chunks; ranged x hashed.
+\begin{frame}{Sharded clusters: cada nó guarda uma parte}
+  \centering
+  \begin{tikzpicture}[font=\scriptsize,
+      shard/.style={draw=imesoftblue, thick, rounded corners=2pt, fill=white,
+                    minimum width=37mm, minimum height=11mm},
+      chunk/.style={draw=imesoftblue, rounded corners=1pt, fill=InterSCity!20,
+                    minimum width=15mm, minimum height=4.5mm, font=\tiny},
+      todos/.style={-{Stealth[length=2mm]}, thick, imesoftblue!45, dashed}]
+    \node[noprim] (rot) at (0,0) {\textbf{roteador}};
+    \node[no, left=8mm of rot] (q) {consulta\\\texttt{uf = \q{RJ}}};
+    \node[no, right=8mm of rot] (cfg) {\textbf{servidor de configuração}\\mapa: faixa da chave $\to$ \shard{}};
+    \draw[setaalvo] (q) -- (rot);
+    \draw[{Stealth[length=2mm]}-{Stealth[length=2mm]}, thick, imesoftblue] (rot) -- (cfg);
+    \foreach \i/\x/\a/\b in {1/-4.4/AC--BA/CE--GO, 2/0/MA--PE/PI--RJ, 3/4.4/RN--RS/SC--TO} {
+      \node[shard] (s\i) at (\x,-1.75) {};
+      \node[anchor=north, inner sep=1.5pt] at (s\i.north) {\textbf{shard \i}};
+      \node[chunk] (s\i a) at (\x-.85,-2) {\a};
+      \node[chunk] (s\i b) at (\x+.85,-2) {\b};
+    }
+    \node[chunk, draw=imered, thick, fill=imered!15] at (s2b) {PI--RJ};
+    \draw[todos] (rot.south) -- (s1.north);
+    \draw[todos] (rot.south) -- (s3.north);
+    \draw[setaalvo] (rot.south) -- (s2.north);
+  \end{tikzpicture}
+
+  \vspace{.3\baselineskip}
+  \raggedright\small
+  \begin{lista}
+    \item A \alert{chave de \shard{}} divide a coleção em blocos
+          (\textit{chunks}).
+    \item As chaves podem ser do tipo \textit{ranged} (faixas contíguas) ou
+          \textit{hashed}.
+    \item Um \alert{balanceador} migra \textit{chunks} inteiros quando um \shard{} enche demais.
+  \end{lista}
+\end{frame}
+
+% ~1 min. Aggregation framework e a troca de $out por $merge.
+\begin{frame}{Extensão para sharding}
+  \centering
+  \begin{tikzpicture}[font=\scriptsize, est/.style={no, minimum height=9mm, text width=23mm}]
+    \node[rotulo, anchor=west] at (-1.3,.95) {\textbf{pipeline de agregação}: os documentos passam por estágios, dentro do servidor};
+    \node[colecao, minimum width=17mm] (c) at (0,0) {coleção\\processada};
+    \node[est, right=5mm of c] (m) {\texttt{\$match}\\cópias afetadas};
+    \node[est, right=5mm of m] (s) {\texttt{\$set}\\valor evoluído e\\nova faixa de versões};
+    \node[est, right=5mm of s] (u) {\texttt{\$unset \_id}\\vira cópia nova};
+    \node[op, right=5mm of u, minimum height=9mm] (d) {destino?};
+    \draw[seta] (c) -- (m); \draw[seta] (m) -- (s); \draw[seta] (s) -- (u); \draw[seta] (u) -- (d);
+    % antes: $out
+    \begin{scope}[yshift=-2.55cm, sh/.style={no, minimum width=11mm, minimum height=6mm}]
+      \node[font=\small\bfseries, anchor=west] at (-1.3,.95) {antes: \texttt{\$out}};
+      \node[sh] (a1) at (-.6,.2) {\shard{} 1};
+      \node[sh] (a2) at (.9,.2) {\shard{} 2};
+      \node[sh] (a3) at (2.4,.2) {\shard{} 3};
+      \node[no, fill=imered!12, draw=imered] (tmp) at (.9,-1.05) {coleção temporária\\no \shard{} primário};
+      \foreach \a in {a1,a2,a3} \draw[seta, imered] (\a) -- (tmp);
+      \node[rotulo, anchor=west, text=imered] at (3.3,-.35) {tudo converge a um nó\\e o destino não pode\\ser particionado};
+    \end{scope}
+    % depois: $merge
+    \begin{scope}[xshift=7.4cm, yshift=-2.55cm, sh/.style={no, minimum width=11mm, minimum height=6mm}]
+      \node[font=\small\bfseries, anchor=west] at (-1.3,.95) {extensão: \texttt{\$merge}};
+      \foreach \n/\x in {1/-.6, 2/.9, 3/2.4} {
+        \node[sh, fill=InterSCity!15] (b\n) at (\x,.2) {\shard{} \n};
+        \draw[seta, InterSCity] ([xshift=-2mm]b\n.south) to[out=-110, in=-70, looseness=4] ([xshift=2mm]b\n.south);
+      }
+      \node[rotulo, anchor=west, text=DarkInterSCity] at (-1.3,-1.05)
+        {cada \shard{} grava de volta na própria coleção;\\a cópia vai ao \shard{} dono do seu valor de chave};
+    \end{scope}
+  \end{tikzpicture}
+
+  \vspace{.3\baselineskip}
+  \raggedright\footnotesize
+  Documentos sem o campo da chave seriam recusados pelo \texttt{\$merge}: o
+  \textit{driver} os reinsere em lotes.
+\end{frame}
+
+% ~45 s. A pergunta P2 em um desenho: a fusão muda o registro de shard.
+\begin{frame}{E se a chave de shard for o campo que evolui?}
+  \centering
+  \begin{tikzpicture}[font=\scriptsize,
+      shard/.style={draw=imesoftblue, thick, rounded corners=2pt, fill=white,
+                    minimum width=40mm, minimum height=17mm},
+      chunk/.style={draw=imesoftblue, rounded corners=1pt, fill=InterSCity!20,
+                    minimum width=17mm, minimum height=10mm, anchor=north},
+      reg/.style={draw=gray, fill=white, rounded corners=1pt, font=\scriptsize\ttfamily,
+                  inner sep=1.5pt}]
+    \foreach \i/\x/\a/\b in {1/0/AC--BA/CE--GO, 2/4.8/MA--PE/PI--RJ, 3/9.6/RN--RS/SC--TO} {
+      \node[shard] (s\i) at (\x,0) {};
+      \node[anchor=north, inner sep=2pt] at (s\i.north) {\textbf{shard \i}};
+      \node[chunk] (s\i a) at (\x-.95,.35) {};
+      \node[chunk] (s\i b) at (\x+.95,.35) {};
+      \node[anchor=north, font=\tiny] at (s\i a.north) {\a};
+      \node[anchor=north, font=\tiny] at (s\i b.north) {\b};
+    }
+    \node[reg, draw=imered, thick] (gb) at ($(s1b.center)+(0,-.12)$) {uf: GB};
+    \node[reg, draw=InterSCity, thick, fill=InterSCity!12] (rj) at ($(s2b.center)+(0,-.12)$) {uf: RJ};
+    \draw[setaalvo] (gb.south) to[out=-70, in=-110, looseness=.9]
+      node[below, rotulo, text=imered] {fusão Guanabara $\to$ Rio de Janeiro: a cópia evoluída \textbf{muda de \shard{}}} (rj.south);
+  \end{tikzpicture}
+
+  \vspace{.4\baselineskip}
+  \raggedright\small
+  \begin{lista}
+    \item Com a chave na UF, o campo que evolui, a operação \alert{realoca
+          fisicamente} os registros entre os \shard{}s.
+    \item Com a chave em um campo estável (por exemplo, o ano), a cópia fica onde está.
+  \end{lista}
+\end{frame}
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%% AVALIAÇÃO %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+% ~45 s. Só o necessário para ler os gráficos.
+\begin{frame}{Método experimental}
+  \small
+  \begin{columns}[t]
+    \column{.48\textwidth}
+      \textbf{Replicação} \hfill 1, 3 e 5 nós\par\vspace{2pt}
+      \begin{tabular}{@{}>{\bfseries\color{imesoftblue}}l l@{}}
+        B1 & leitura nos secundários \\
+        B2 & custo da durabilidade \\
+        B3 & estratégia $\times$ distribuição \\
+        B4 & profundidade da cadeia \\
+      \end{tabular}
+    \column{.48\textwidth}
+      \textbf{Particionamento} \hfill 1, 4 e 7 \shard{}s\par\vspace{2pt}
+      \begin{tabular}{@{}>{\bfseries\color{imesoftblue}}l l@{}}
+        S1 & custo de aplicar uma operação \\
+        S2 & reequilíbrio pelo balanceador \\
+        S3 & roteamento da consulta \\
+        S4 & estratégia $\times$ escala \\
+        S5 & documentos sem a chave \\
+      \end{tabular}
+  \end{columns}
+
+  \vspace{.3\baselineskip}
+  \begin{lista}
+    \item \textbf{Corpus sintético:} 100 mil registros, com assimetria e cardinalidade
+          controladas.
+    \item \textbf{Corpus real:} óbitos do DATASUS de 1988 a 2003, cerca de 2 milhões
+          de registros, cruzando a transição CID-9 $\to$ CID-10.
+    \item \textit{Cluster} na nuvem (Google Cloud), um nó por máquina; ferramental
+          reprodutível em Docker; média de três repetições.
+  \end{lista}
+\end{frame}
+
+% ~1 min. P1.
+\begin{frame}{Resultados: replicação}
+  \begin{columns}[t]
+    \column{.49\textwidth}
+      \centering
+      \includegraphics[width=\linewidth]{slides2-b1}
+
+      \raggedright\small
+      Ler os registros dos \alert{secundários}: \alert{+58\%} de vazão
+      (5 nós: 11,0 $\to$ 17,3 consultas/s).
+    \column{.49\textwidth}
+      \centering
+      \includegraphics[width=\linewidth]{slides2-b4}
+
+      \raggedright\small
+      Com operações independentes (B3), o \pp{} vence; \alert{encadeadas}, o
+      \rw{} lidera, e a vantagem cresce de 1,5$\times$ para 2,8$\times$.
+  \end{columns}
+\end{frame}
+
+% ~45 s. P2, parte 1.
+\begin{frame}{Resultados: particionamento}
+  \begin{columns}[c]
+    \column{.62\textwidth}
+      \centering
+      \includegraphics[width=\linewidth]{slides2-s1}
+    \column{.38\textwidth}
+      \small
+      \begin{lista}
+        \item Só com a chave no \alert{identificador} mais \shard{}s dividem o
+              trabalho (12,2 $\to$ 2,8 s).
+        \item Nas demais, as cópias do valor dominante vão a um só \shard{}, o gargalo.
+        \item Só a chave que \alert{evolui} realoca dados: de 67\% a 100\% das cópias
+              (\textit{hashed}, 4 e 7 \shard{}s).
+      \end{lista}
+  \end{columns}
+\end{frame}
+
+% ~45 s. P2, parte 2: por que o balanceador não conserta.
+\begin{frame}{Por que o reequilíbrio falha: o jumbo chunk}
+  \centering
+  \begin{tikzpicture}[font=\scriptsize,
+      shard/.style={draw=imesoftblue, thick, rounded corners=2pt, fill=white,
+                    minimum width=14mm, minimum height=20mm, anchor=south},
+      chunk/.style={draw=imesoftblue, fill=InterSCity!20, minimum width=11mm, anchor=south},
+      jumbo/.style={draw=imered, thick, fill=imered!20, minimum width=11mm, anchor=south,
+                    align=center}]
+    % (a) baixa cardinalidade
+    \node[font=\small\bfseries, anchor=west] at (-.8,2.75) {poucos valores (assimetria)};
+    \foreach \x/\n in {0/1, 1.7/2, 3.4/3} {
+      \node[shard] at (\x,0) {};
+      \node[rotulo, below] at (\x,0) {\shard{} \n};
+    }
+    \node[jumbo, minimum height=17mm] at (0,.15) {\texttt{RJ}\\[2pt]{\tiny jumbo}};
+    \node[chunk, minimum height=5mm] at (1.7,.15) {\texttt{SP}};
+    \node[chunk, minimum height=5mm] at (3.4,.15) {\texttt{MG}};
+    \draw[seta, imered, densely dashed] (.45,2.2) to[bend left=30] (1.3,2.2);
+    \node[text=imered, font=\small\bfseries] at (.88,2.5) {$\times$};
+    % divisória
+    \draw[gray!40] (5,3) -- (5,-.5);
+    % (b) muitos valores
+    \node[font=\small\bfseries, anchor=west] at (5.6,2.75) {muitos valores (\texttt{id})};
+    \foreach \x/\n in {6.4/1, 8.1/2, 9.8/3} {
+      \node[shard] at (\x,0) {};
+      \node[rotulo, below] at (\x,0) {\shard{} \n};
+      \foreach \y in {.15,.7,1.25} \node[chunk, minimum height=4.6mm] at (\x,\y) {};
+    }
+    \draw[seta] (6.85,2.2) to[bend left=30] (7.65,2.2);
+    \draw[seta] (8.55,2.2) to[bend left=30] (9.35,2.2);
+  \end{tikzpicture}
+
+  \vspace{.3\baselineskip}
+  \raggedright\small
+  \begin{lista}
+    \item O balanceador só move \textit{chunks} inteiros, e um \textit{chunk} só se divide
+          entre valores \alert{distintos} da chave.
+    \item O valor dominante passa do limite e vira um \alert{jumbo chunk}: não se
+          divide nem migra, e o desequilíbrio fica (7 \shard{}s: 3,37 $\to$ 3,32).
+  \end{lista}
+\end{frame}
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%% CONCLUSÃO %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+% ~1 min.
+\begin{frame}{Conclusão}
+  \small
+  \begin{itemize}\setlength{\itemsep}{4pt}
+    \item[\textbf{P1}] \textbf{Não há vencedor fixo.} O \pp{} lidera com operações
+          independentes, ler dos secundários dá +58\% de vazão, e cadeias profundas
+          viram o jogo a favor do \rw{}. No corpus real, porém, o \rw{} é
+          impraticável em consultas amplas sobre milhões de registros.
+    \item[\textbf{P2}] \textbf{Sim, a evolução move dados.} Se a chave de \shard{} é o
+          campo que evolui, cada operação realoca registros, e o desequilíbrio pode
+          ser irreparável. A chave deve ficar \alert{fora} do campo que evolui.
+  \end{itemize}
+\end{frame}
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%% RESERVA %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+% Quadros para as perguntas; fora da contagem de páginas.
+
+\appendix
+
+\begin{frame}{Reserva: estratégia $\times$ distribuição (B3)}
+  \centering
+  \includegraphics[width=\textwidth,height=.82\textheight,keepaspectratio]{b3-estrategia-distribuicao}
+\end{frame}
+
+\begin{frame}{Reserva: custo da durabilidade (B2)}
+  \centering
+  \includegraphics[width=\textwidth,height=.82\textheight,keepaspectratio]{b2-custo-durabilidade}
+\end{frame}
+
+\begin{frame}{Reserva: reequilíbrio (S2)}
+  \centering
+  \includegraphics[width=\textwidth,height=.82\textheight,keepaspectratio]{s2-reequilibrio}
+\end{frame}
+
+\begin{frame}{Reserva: roteamento no corpus real (S3)}
+  \centering
+  \includegraphics[width=\textwidth,height=.82\textheight,keepaspectratio]{real-s3-direcionamento}
+\end{frame}
+
+\end{document}
