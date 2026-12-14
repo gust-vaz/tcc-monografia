@@ -36,7 +36,7 @@ A evolução semântica caracteriza-se por uma mudança no significado dos dados
   \end{tikzpicture}
   \caption[Evolução semântica: a tradução ``Moji Mirim'' para ``Mogi Mirim''.]{%
     Evolução semântica ilustrada pela tradução ``Moji Mirim'' $\rightarrow$
-    ``Mogi Mirim'' (2016).}
+    ``Mogi Mirim'' (2016). O ano é o da mudança da grafia nos dados populacionais do IBGE. Exemplo adaptado de \citet{nepomuceno2025}.}
   \label{fig:evolucao-semantica}
 \end{figure}
 
@@ -96,7 +96,7 @@ Esses três casos correspondem a transformações reais: a mudança do nome da c
 
   {\footnotesize (b) \textbf{Divisão}: um valor passa a vários; operação de sentido único.}
   \caption[Fusão e divisão como operações de evolução semântica.]{%
-    Na fusão (a), uma consulta pelo nome novo deve alcançar também os registros das origens. Na divisão (b), uma consulta pelo nome antigo deve alcançar os fragmentos.}
+    Na fusão (a), uma consulta pelo nome novo deve alcançar também os registros das origens. Na divisão (b), uma consulta pelo nome antigo deve alcançar os fragmentos. Exemplos adaptados de \citet{nepomuceno2025}.}
   \label{fig:fusao-divisao}
 \end{figure}
 
@@ -121,43 +121,7 @@ A eficiência dessas soluções é regida pelo armazenamento de três coleções
   \item A \textbf{coleção processada}, usada somente pela estratégia ansiosa, guarda as versões materializadas, mas associa a cada registro um intervalo de versões em que ele é válido, de modo que registros não afetados por uma operação não precisem ser duplicados.
 \end{itemize}
 
-
-\begin{figure}[H]
-  \centering
-  \begin{minipage}[t]{0.47\textwidth}
-\begin{lstlisting}[language=,basicstyle=\ttfamily\scriptsize,frame=single,numbers=none,columns=fullflexible,keepspaces=true,showstringspaces=false]
-{
-  "estado": "Guanabara",
-  "ano": 1975,
-  "populacao": 4857700,
-  "_original_id": "a4d8",
-  "_min_version_number": "-inf",
-  "_max_version_number": 2,
-  "_evoluted": false
-}
-\end{lstlisting}
-    \centerline{\footnotesize (a) cópia anterior à fusão}
-  \end{minipage}\hfill
-  \begin{minipage}[t]{0.47\textwidth}
-\begin{lstlisting}[language=,basicstyle=\ttfamily\scriptsize,frame=single,numbers=none,columns=fullflexible,keepspaces=true,showstringspaces=false]
-{
-  "estado": "Rio de Janeiro",
-  "ano": 1975,
-  "populacao": 4857700,
-  "_original_id": "a4d8",
-  "_min_version_number": 2,
-  "_max_version_number": "+inf",
-  "_evoluted": true
-}
-\end{lstlisting}
-    \centerline{\footnotesize (b) cópia posterior à fusão}
-  \end{minipage}
-  \caption[Documentos da coleção processada.]{%
-    Dois documentos da coleção processada para um registro inserido como ``Guanabara'' (1975), sob a fusão da Guanabara com o Rio de Janeiro. A estratégia ansiosa materializa o registro em uma cópia por intervalo de versões \texttt{[\_min\_version\_number, \_max\_version\_number)}. A cópia anterior mantém ``Guanabara'' e a posterior já carrega ``Rio de Janeiro'', ambas apontando para o mesmo registro bruto (\texttt{\_original\_id}). Um registro não afetado por nenhuma operação ocuparia um único intervalo, de \texttt{-inf} a \texttt{+inf}, sem duplicação. Valores meramente ilustrativos.}
-  \label{fig:colecao-processada}
-\end{figure}
-
-Cada operação registrada acrescenta um nó à cadeia de versões, que guarda o tipo da operação, o campo afetado e os valores de origem e destino, ligando a nova versão à anterior e à seguinte (Figura~\ref{fig:cadeia-versoes}). Os números de versão são apenas ordenáveis, de modo que uma operação possa ser inserida entre duas já existentes. No pré-processamento, inserir um registro já o decompõe nas cópias de que ele precisa (Figura~\ref{fig:colecao-processada}), obtidas pela aplicação sucessiva das operações referentes a ele (modo \textit{operations-first}) e verificadas em cascata. Definir uma operação quando os dados já existem (modo \emph{insertion-first}) leva ao reprocessamento das cópias afetadas.
+Cada operação registrada acrescenta um documento à cadeia de versões, que guarda o tipo da operação, o campo afetado e os valores de origem e destino, ligando a nova versão à anterior e à seguinte (Figura~\ref{fig:cadeia-versoes}). Os números de versão são apenas ordenáveis, de modo que uma operação possa ser inserida entre duas já existentes. No pré-processamento, inserir um registro já o decompõe nas cópias de que ele precisa (Figura~\ref{fig:colecao-processada}), obtidas pela aplicação sucessiva das operações de evolução semântica referentes a ele (modo \textit{operations-first}) e verificadas em cascata. Definir uma operação quando os dados já existem (modo \emph{insertion-first}) leva ao reprocessamento das cópias afetadas.
 
 \begin{figure}[H]
   \centering
@@ -198,8 +162,43 @@ Cada operação registrada acrescenta um nó à cadeia de versões, que guarda o
     \centerline{\footnotesize (b) após a tradução (2016)}
   \end{minipage}
   \caption[Documentos da cadeia de versões semânticas.]{%
-    Dois documentos da coleção de versões semânticas para a tradução ``Moji Mirim'' $\rightarrow$ ``Mogi Mirim'' (2016). Cada documento guarda a operação que o liga à versão anterior e à seguinte, ou seja, o tipo, campo afetado e valores de origem e destino, formando uma lista duplamente ligada. Campos auxiliares no sistema foram omitidos.}
+    Dois documentos da coleção de versões semânticas para a tradução ``Moji Mirim'' $\rightarrow$ ``Mogi Mirim'' (2016). Cada documento guarda a operação que o liga à versão anterior e à seguinte, ou seja, o tipo, campo afetado e valores de origem e destino, formando uma lista duplamente ligada. Campos auxiliares no sistema foram omitidos. Exemplo adaptado de \citet{nepomuceno2025}.}
   \label{fig:cadeia-versoes}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \begin{minipage}[t]{0.47\textwidth}
+\begin{lstlisting}[language=,basicstyle=\ttfamily\scriptsize,frame=single,numbers=none,columns=fullflexible,keepspaces=true,showstringspaces=false]
+{
+  "estado": "Guanabara",
+  "ano": 1975,
+  "populacao": 4857700,
+  "_original_id": "a4d8",
+  "_min_version_number": "-inf",
+  "_max_version_number": 2,
+  "_evoluted": false
+}
+\end{lstlisting}
+    \centerline{\footnotesize (a) cópia anterior à fusão}
+  \end{minipage}\hfill
+  \begin{minipage}[t]{0.47\textwidth}
+\begin{lstlisting}[language=,basicstyle=\ttfamily\scriptsize,frame=single,numbers=none,columns=fullflexible,keepspaces=true,showstringspaces=false]
+{
+  "estado": "Rio de Janeiro",
+  "ano": 1975,
+  "populacao": 4857700,
+  "_original_id": "a4d8",
+  "_min_version_number": 2,
+  "_max_version_number": "+inf",
+  "_evoluted": true
+}
+\end{lstlisting}
+    \centerline{\footnotesize (b) cópia posterior à fusão}
+  \end{minipage}
+  \caption[Documentos da coleção processada.]{%
+    Dois documentos da coleção processada para um registro inserido como ``Guanabara'' (1975), sob a fusão da Guanabara com o Rio de Janeiro. A estratégia ansiosa materializa o registro em uma cópia por intervalo de versões \texttt{[\_min\_version\_number, \_max\_version\_number)}. A cópia anterior mantém ``Guanabara'' e a posterior já carrega ``Rio de Janeiro'', ambas apontando para o mesmo registro bruto (\texttt{\_original\_id}). Um registro não afetado por nenhuma operação ocuparia um único intervalo, de \texttt{-inf} a \texttt{+inf}, sem duplicação. Exemplo adaptado de \citet{nepomuceno2025}.}
+  \label{fig:colecao-processada}
 \end{figure}
 
 
@@ -288,9 +287,9 @@ Os conceitos da seção anterior ganham forma concreta no MongoDB, o SGBD sobre 
 
 Um \textit{replica set} é a realização, no MongoDB, de um nó \textit{primário} e vários \textit{secundários} que mantêm cópias idênticas dos dados. As escritas vão para o primário, que as registra em um log de operações, o \textit{oplog}, a partir do qual os secundários as reproduzem. Se o primário cair, os secundários elegem um substituto pela regra de maioria já mencionada.
 
-Esse sistema possui uma capacidade de configuração de destaque para o projeto, pois a consistência e a durabilidade não são fixas, mas ajustáveis por operação \citep{schultz2019}. Cada escrita carrega um \textit{writeConcern} com opções \texttt{w:1}, em que o primário a confirma assim que a aplica localmente; \texttt{w:N}, em que ela é confirmada quando $N$ nós da réplica a confirmam; e \texttt{w:majority}, que só a confirma depois que a maioria dos nós a replicou, sendo mais lento, porém à prova da queda do primário. Cada leitura, por sua vez, carrega um \textit{readConcern}, que fixa o quanto do dado precisa estar confirmado, tal qual descrito para a escrita, e uma \textit{read preference}, que a direciona ao primário atual ou a um secundário. São essas opções que garantem, no MongoDB, o compromisso de latência e consistência do PACELC.
+Esse sistema possui uma capacidade de configuração de destaque para o projeto, pois a consistência e a durabilidade não são fixas, mas ajustáveis por operação \citep{schultz2019}. Cada escrita carrega um \textit{writeConcern} com opções \texttt{w:1}, em que o primário a confirma assim que a aplica localmente; \texttt{w:N}, em que ela é confirmada quando $N$ nós da réplica a confirmam; e \texttt{w:majority}, que só a confirma depois que a maioria dos nós a replicou, sendo mais lento, porém à prova da queda do primário. Cada leitura, por sua vez, carrega um \textit{readConcern}, que fixa quantos nós precisam ter confirmado um dado para que ele possa ser lido, tal qual descrito para a escrita, e uma \textit{read preference}, que a direciona ao primário atual ou a um secundário. São essas opções que garantem, no MongoDB, o compromisso de latência e consistência do PACELC.
 
-Além do ajuste por operação, o MongoDB oferece \textbf{transações multidocumento} sobre \textit{replica sets}, as quais permitem várias escritas em uma única unidade atômica, de modo que ou todas são confirmadas, ou nenhuma é \citep{schultz2025}. Na transação, as leituras usam o \textit{readConcern} \texttt{snapshot}, que expõe um retrato único e consistente dos dados, tomado no início da transação e isolado das escritas concorrentes.
+Além do ajuste por operação, o MongoDB oferece \textbf{transações multidocumento} sobre \textit{replica sets}, as quais permitem que sejam feitas escritas em vários documentos de maneira atômica, de modo que ou todas são confirmadas, ou nenhuma é \citep{schultz2025}. Na transação, as leituras usam o \textit{readConcern} \texttt{snapshot}, que expõe um retrato único e consistente dos dados, tomado no início da transação e isolado das escritas concorrentes.
 
 \subsection{Sharded clusters}
 \label{sub:sharded-clusters}
