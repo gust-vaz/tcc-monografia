@@ -202,14 +202,22 @@ Cada operação registrada acrescenta um documento à cadeia de versões, que gu
 \end{figure}
 
 
-Na implementação, o MellowDB é escrito em Python com uma interface que espelha a do PyMongo, o \textit{driver} oficial do MongoDB. O processamento semântico é executado dentro do próprio SGBD, por meio de \textit{pipelines} de agregação do MongoDB, e não no cliente, para controlar o uso de memória em coleções grandes. O MongoDB foi escolhido, entre os bancos orientados a documentos, por armazenar metadados junto aos dados, pela licença aberta, pela atividade da comunidade e pelo suporte a agregação. O protótipo do sistema prioriza as operações dominantes em coleções históricas de longa duração, inserções e consultas, deixando atualizações e remoções, que fogem do escopo desta extensão, como trabalho futuro.
+Na implementação, o MellowDB é escrito em Python com uma interface que espelha a do PyMongo, o \textit{driver} oficial do MongoDB. O processamento semântico é executado dentro do próprio SGBD, por meio de \textit{pipelines} de agregação do MongoDB (Seção~\ref{sub:agregacao}), e não no cliente, para controlar o uso de memória em coleções grandes. O MongoDB foi escolhido, entre os bancos orientados a documentos, por armazenar metadados junto aos dados, pela licença aberta, pela atividade da comunidade e pelo suporte a agregação. O protótipo do sistema prioriza as operações dominantes em coleções históricas de longa duração, inserções e consultas, deixando atualizações e remoções, que fogem do escopo desta extensão, como trabalho futuro.
 
 A avaliação do sistema, conduzida sobre dados reais de mortalidade do DATASUS (a transição da CID-9 para a CID-10)\footnote{O conjunto de dados, configurado para essa análise do MellowDB, está disponível em: NEPOMUCENO, P. I. S.; BRAGHETTO, K. \textit{Dataset for Evaluating Semantic Evolution Handling in MellowDB: Query Rewriting vs. Data Preprocessing}. Mendeley Data, V1, 2025. DOI: \url{10.17632/ytfdw568kk.1}.}, mostra que as duas estratégias são viáveis em produção, sendo cada uma superior em casos diferentes. A reescrita vence em cargas dominadas por escrita, enquanto o pré-processamento vence nos demais cenários, e a indexação reduz a diferença entre elas \citep{nepomuceno2026}. Entretanto, esse projeto e essa análise foram feitos em um único nó, e os próprios autores apontaram como trabalho futuro o direcionamento ao ambiente distribuído, com coleções eventualmente replicadas e particionadas.
 
 \section{Bancos de dados distribuídos}
 \label{sec:distribuidos}
 
-Distribuir um banco de dados significa espalhar os dados por várias máquinas, por dois motivos complementares: manter cópias dos dados em mais de um nó (\textbf{replicação}) e dividir os dados entre os nós, cada um guardando uma parte (\textbf{particionamento}). As duas técnicas aumentam a disponibilidade e a capacidade do sistema, mas introduzem o problema fundamental de manter consistentes os dados distribuídos, além de um custo associado \citep{elmasri2017, ozsu2020}.
+Distribuir um banco de dados significa espalhar os dados por várias máquinas, chamadas de \textbf{nós}, que cooperam entre si e se apresentam ao usuário como um único sistema. Três motivos principais levam a essa decisão \citep{elmasri2017, ozsu2020}:
+
+\begin{itemize}
+  \item \textbf{Tolerar falhas}, pois, se uma máquina para, as demais mantêm o sistema em funcionamento;
+  \item \textbf{Processar em paralelo}, dividindo entre várias máquinas as consultas e as escritas que uma só teria de atender em sequência;
+  \item \textbf{Ampliar a capacidade de armazenamento} para além do que cabe em um único servidor.
+\end{itemize}
+
+Para atendê-los, há duas abordagens de distribuição dos dados, que podem ser combinadas. Na \textbf{replicação}, mantêm-se cópias dos mesmos dados em mais de um nó, o que favorece a tolerância a falhas e o paralelismo das leituras. No \textbf{particionamento}, dividem-se os dados entre os nós, cada um guardando uma parte, o que favorece a capacidade de armazenamento e o paralelismo também das escritas. Ambas, porém, introduzem o problema fundamental de manter consistentes os dados distribuídos, além de um custo associado.
 
 Aprofundando a definição, um banco distribuído é um conjunto de nós interconectados por uma rede, cujos dados são logicamente relacionados, ainda que os nós não sejam necessariamente idênticos em \textit{hardware} ou \textit{software}, isto é, sejam heterogêneos \citep{elmasri2017}. Dado esse cenário, vale citar alguns conceitos:
 
@@ -232,6 +240,53 @@ A configuração mais comum usa um nó \textit{primário} e um ou mais \textit{s
 A extensão da replicação também é uma decisão de projeto. No extremo da replicação total, cada nó guarda uma cópia do banco inteiro, maximizando a disponibilidade, porém exigindo tempo de atualização sobre a escrita para manter essa consistência. Em um meio termo, isto é, replicação parcial, decidir o que replicar e onde alocar os dados é um problema de otimização que passa pelos objetivos de desempenho, de disponibilidade e de padrão de acesso das transações.
 
 A composição com um nó privilegiado também determina o comportamento sob falha. O primário funciona como coordenador, e, quando ele cai, os nós restantes precisam escolher um substituto por meio de uma \textbf{eleição}, na qual um candidato só assume ao obter o voto da maioria dos nós, uma regra que impede dois coordenadores simultâneos e exige que mais da metade do conjunto esteja no ar \citep{elmasri2017}. Essa mesma lógica de maioria reaparece em como um sistema distribuído decide quando uma escrita pode ser considerada finalizada.
+
+\subsection{Quóruns de leitura e de escrita}
+\label{sub:quoruns}
+
+Um \textbf{quórum} é o número mínimo de nós que precisam participar de uma operação para que ela seja considerada válida \citep{elmasri2017, ozsu2020}. Em um sistema com $N$ cópias de cada dado, definem-se dois valores, o quórum de escrita $W$, que é o número de cópias que devem confirmar uma escrita antes de ela ser dada como concluída, e o quórum de leitura $R$, que é o número de cópias consultadas em cada leitura.
+
+A relação entre os dois determina o que uma leitura pode enxergar. Se
+\begin{equation}
+  R + W > N,
+\end{equation}
+qualquer conjunto de $R$ nós tem ao menos um nó em comum com qualquer conjunto de $W$ nós, de modo que toda leitura alcança pelo menos uma cópia com a última escrita concluída. Na Figura~\ref{fig:quorum}, com $N = 3$, a escrita de $x = 2$ foi confirmada por A e B, enquanto C ainda guarda o valor antigo. Uma leitura que consulte B e C recebe dois valores diferentes, mas, como cada cópia carrega também a indicação de sua versão, o sistema reconhece $x = 2$ como o mais recente.
+
+\begin{figure}[htb]
+  \centering
+  \begin{tikzpicture}[font=\small,
+      no/.style={draw, rounded corners=2pt, fill=white, minimum width=2.1cm, minimum height=1cm, align=center}]
+    \draw[rounded corners=6pt, fill=black!10] (-1.4,-0.75) rectangle (4.5,0.95);
+    \draw[rounded corners=6pt, dashed, thick] (1.7,-0.95) rectangle (7.6,0.75);
+    \node[no] (A) at (0,0)   {\textbf{Nó A}\\\texttt{x = 2}};
+    \node[no] (B) at (3.1,0) {\textbf{Nó B}\\\texttt{x = 2}};
+    \node[no] (C) at (6.2,0) {\textbf{Nó C}\\\texttt{x = 1}};
+    \node[anchor=south west] at (-1.4,0.95) {\footnotesize quórum de escrita ($W = 2$)};
+    \node[anchor=north east] at (7.6,-0.95) {\footnotesize quórum de leitura ($R = 2$)};
+  \end{tikzpicture}
+  \caption[Sobreposição entre os quóruns de leitura e de escrita.]{%
+    Quóruns de escrita e de leitura em um sistema com três cópias ($N = 3$). Como $R + W > N$, os dois conjuntos se sobrepõem em ao menos um nó, aqui o B, que leva à leitura o valor mais recente.}
+  \label{fig:quorum}
+\end{figure}
+
+A escolha de $W$ e de $R$ é, portanto, uma forma de ajustar quanto se paga em latência por quanto se ganha em garantia, como resume a Tabela~\ref{tab:quorum}. O caso em que $W$ corresponde a mais da metade dos nós é chamado de \textbf{maioria} e tem uma propriedade adicional. Como duas maiorias do mesmo conjunto sempre compartilham um nó, duas escritas conflitantes não podem ser confirmadas sem que ao menos um nó saiba de ambas, e a perda de uma minoria dos nós não apaga uma escrita já concluída.
+
+Vale notar que $N$ é o número de cópias configuradas, e não o de cópias em funcionamento. Quando um nó deixa de responder, os demais não conseguem distinguir se ele caiu ou se a rede se dividiu. Se cada grupo recalculasse $N$ a partir dos nós que enxerga, dois grupos isolados poderiam se considerar maioria e aceitar escritas divergentes. Por isso os quóruns permanecem os mesmos durante a falha, e uma operação que não os alcança precisa esperar ou falhar.
+
+\begin{table}[htb]
+  \centering
+  \caption{Efeito de diferentes quóruns em um sistema com três cópias ($N = 3$).}
+  \label{tab:quorum}
+  \begin{tabular}{@{}ccc>{\raggedright\arraybackslash}p{8.6cm}@{}}
+    \toprule
+    $W$ & $R$ & $R + W > N$ & Consequência \\
+    \midrule
+    1 & 1 & não & Leitura e escrita rápidas, mas a leitura pode devolver um valor antigo e a escrita pode se perder com a queda de um nó \\
+    2 & 2 & sim & A leitura encontra a última escrita, e o sistema tolera a queda de um nó \\
+    3 & 1 & sim & Leitura rápida e atualizada, mas a queda de qualquer nó impede as escritas até que ele volte ou o conjunto seja reconfigurado \\
+    \bottomrule
+  \end{tabular}
+\end{table}
 
 \subsection{Particionamento}
 \label{sub:particionamento}
@@ -282,14 +337,94 @@ O CAP, porém, só descreve o comportamento sob falha. \citet{abadi2012} observa
 
 Os conceitos da seção anterior ganham forma concreta no MongoDB, o SGBD sobre o qual o MellowDB opera. Ele oferece as duas dimensões da distribuição como recursos distintos, que serão explorados adiante, os \textit{replica sets}, para a replicação, e os \textit{sharded clusters}, para o particionamento.
 
+Em ambos, a unidade básica é o \texttt{mongod}, o processo servidor do MongoDB, responsável por armazenar os dados, atender às requisições de leitura e de escrita e executar as tarefas de manutenção em segundo plano \citep{mongodbmongod}. Um banco de nó único consiste em um só \texttt{mongod} em execução, enquanto um banco distribuído reúne vários deles, em geral um por máquina. Por isso, quando este texto se refere a um nó do MongoDB que guarda dados, trata-se de uma instância do \texttt{mongod}.
+
 \subsection{Replica sets}
 \label{sub:replica-sets}
 
 Um \textit{replica set} é a realização, no MongoDB, de um nó \textit{primário} e vários \textit{secundários} que mantêm cópias idênticas dos dados. As escritas vão para o primário, que as registra em um log de operações, o \textit{oplog}, a partir do qual os secundários as reproduzem. Se o primário cair, os secundários elegem um substituto pela regra de maioria já mencionada.
 
-Esse sistema possui uma capacidade de configuração de destaque para o projeto, pois a consistência e a durabilidade não são fixas, mas ajustáveis por operação \citep{schultz2019}. Cada escrita carrega um \textit{writeConcern} com opções \texttt{w:1}, em que o primário a confirma assim que a aplica localmente; \texttt{w:N}, em que ela é confirmada quando $N$ nós da réplica a confirmam; e \texttt{w:majority}, que só a confirma depois que a maioria dos nós a replicou, sendo mais lento, porém à prova da queda do primário. Cada leitura, por sua vez, carrega um \textit{readConcern}, que fixa quantos nós precisam ter confirmado um dado para que ele possa ser lido, tal qual descrito para a escrita, e uma \textit{read preference}, que a direciona ao primário atual ou a um secundário. São essas opções que garantem, no MongoDB, o compromisso de latência e consistência do PACELC.
+Esse sistema possui uma capacidade de configuração de destaque para o projeto, pois a consistência e a durabilidade não são fixas, mas ajustáveis por operação \citep{schultz2019}. Os parâmetros \textit{write concern}, o \textit{read concern} e a \textit{read preference} controlam esse ajuste e aplicam, ao modelo de primário e secundários, a ideia de quórum.
 
-Além do ajuste por operação, o MongoDB oferece \textbf{transações multidocumento} sobre \textit{replica sets}, as quais permitem que sejam feitas escritas em vários documentos de maneira atômica, de modo que ou todas são confirmadas, ou nenhuma é \citep{schultz2025}. Na transação, as leituras usam o \textit{readConcern} \texttt{snapshot}, que expõe um retrato único e consistente dos dados, tomado no início da transação e isolado das escritas concorrentes.
+\subsubsection*{\textit{Write concern}}
+
+O \textbf{\textit{write concern}} define quantos nós precisam registrar uma escrita antes que o cliente receba a confirmação, ou seja, o quórum $W$ \citep{mongodbwriteconcern}. As opções são:
+
+\begin{itemize}
+  \item \texttt{w:1}, em que basta o primário aplicá-la localmente;
+  \item \texttt{w:n}, em que $n$ nós, contando o primário, precisam confirmá-la;
+  \item \texttt{w:majority}, em que a maioria dos nós precisa tê-la registrado em seu \textit{oplog}.
+\end{itemize}
+
+A Figura~\ref{fig:write-concern} compara os dois extremos mais usados em um \textit{replica set} de três nós. Com \texttt{w:1}, a confirmação chega ao cliente antes da replicação. Se o primário cair nesse intervalo, o secundário eleito em seu lugar não conhece a escrita, que é desfeita (\textit{rollback}) mesmo já tendo sido confirmada ao cliente. Com \texttt{w:majority}, o cliente espera até que um dos secundários também a tenha. A escrita passa a resistir à queda do primário, pois um novo primário só é eleito com os votos de uma maioria, que necessariamente inclui um nó que a conhece e que não vota em um candidato mais desatualizado do que ele. O preço é a latência de ao menos uma ida e volta na rede.
+
+\begin{figure}[htb]
+  \centering
+  \begin{tikzpicture}[font=\footnotesize,
+      no/.style={draw, rounded corners=2pt, fill=white, minimum width=1.9cm, minimum height=0.75cm, align=center},
+      pri/.style={no, fill=black!12}]
+    % (a) w:1
+    \node at (0,3.6) {(a) \texttt{w:1}};
+    \node[no]  (c)  at (0,2.7) {cliente};
+    \node[pri] (p)  at (0,0.9) {\textbf{primário}};
+    \node[no]  (s1) at (-1.4,-1.1) {secundário};
+    \node[no]  (s2) at (1.4,-1.1) {secundário};
+    \draw[->] ([xshift=-3mm]c.south) -- node[left] {1. escrita} ([xshift=-3mm]p.north);
+    \draw[->] ([xshift=3mm]p.north) -- node[right] {2. confirmação} ([xshift=3mm]c.south);
+    \draw[->, dashed] ([xshift=-3mm]p.south) -- node[left, pos=.4] {3. \textit{oplog}~} (s1.north);
+    \draw[->, dashed] ([xshift=3mm]p.south) -- node[right, pos=.4] {~3. \textit{oplog}} (s2.north);
+    \draw[gray!45] (3.4,3.8) -- (3.4,-1.6);
+    % (b) w:majority
+    \begin{scope}[xshift=7cm]
+      \node at (0,3.6) {(b) \texttt{w:majority}};
+      \node[no]  (c)  at (0,2.7) {cliente};
+      \node[pri] (p)  at (0,0.9) {\textbf{primário}};
+      \node[pri] (s1) at (-1.4,-1.1) {secundário};
+      \node[no]  (s2) at (1.4,-1.1) {secundário};
+      \draw[->] ([xshift=-3mm]c.south) -- node[left] {1. escrita} ([xshift=-3mm]p.north);
+      \draw[->] ([xshift=3mm]p.north) -- node[right] {4. confirmação} ([xshift=3mm]c.south);
+      \draw[->] ([xshift=-6mm]p.south) -- node[left, pos=.4] {2. \textit{oplog}~} ([xshift=-3mm]s1.north);
+      \draw[->] ([xshift=4mm]s1.north) -- node[right, pos=.3] {3. recebido} ([xshift=0mm]p.south);
+      \draw[->, dashed] ([xshift=6mm]p.south) -- ([xshift=3mm]s2.north);
+    \end{scope}
+  \end{tikzpicture}
+  \caption[Confirmação de uma escrita com \texttt{w:1} e com \texttt{w:majority}.]{%
+    Confirmação de uma escrita em um \textit{replica set} de três nós. Os nós em cinza são os que já registraram a escrita quando o cliente recebe a confirmação, e as setas tracejadas indicam a replicação pela qual ele não espera.}
+  \label{fig:write-concern}
+\end{figure}
+
+\subsubsection*{\textit{Read concern} e \textit{read preference}}
+
+No MongoDB, uma leitura não consulta vários nós para comparar as respostas, mas é atendida por um só. Quem o escolhe é a \textbf{\textit{read preference}}, que direciona a leitura ao primário, o padrão, ou a um secundário. O textbf{\textit{read concern}}, por outro lado, fixa quantos nós precisam ter confirmado um dado para que o nó escolhido possa devolvê-lo \citep{mongodbreadconcern}. Os níveis relevantes para este trabalho são:
+
+\begin{itemize}
+  \item \texttt{local}: o nó devolve o dado mais recente que possui, sem garantia de que outros o tenham. Esse dado ainda pode ser desfeito caso o primário caia;
+  \item \texttt{majority}: o nó devolve apenas dados que ele sabe já estarem confirmados pela maioria e que, portanto, não serão desfeitos;
+  \item \texttt{snapshot}: todas as leituras de uma transação enxergam um mesmo retrato dos dados, tomado em um único instante e já confirmado pela maioria.
+\end{itemize}
+
+A Tabela~\ref{tab:read-concern} acompanha um exemplo. O valor de $x$ passou de 1 para 2 e depois para 3, mas a replicação está em andamento, de modo que o primário já aplicou $x = 3$, um secundário chegou a $x = 2$ e o outro parou em $x = 1$. O último valor que a maioria conhece é $x = 2$. Uma leitura \texttt{local} no primário devolve 3, um valor que ainda pode ser desfeito, enquanto uma leitura \texttt{majority} no mesmo nó devolve 2. Já no secundário mais atrasado, os dois níveis devolvem 1. O exemplo mostra que \texttt{majority} garante que o dado lido é definitivo, mas não que ele é o mais recente, e que a defasagem depende principalmente do nó em que se lê.
+
+\begin{table}[htb]
+  \centering
+  \caption{Valor de $x$ devolvido conforme o nó e o \textit{read concern}, com a replicação em andamento.}
+  \label{tab:read-concern}
+  \begin{tabular}{@{}lccc@{}}
+    \toprule
+    Nó & Último valor aplicado & Lê com \texttt{local} & Lê com \texttt{majority} \\
+    \midrule
+    Primário     & 3 & 3 & 2 \\
+    Secundário 1 & 2 & 2 & 2 \\
+    Secundário 2 & 1 & 1 & 1 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+São essas opções que configuram, no MongoDB, o compromisso entre latência e consistência do PACELC. Exigir a confirmação de mais nós e ler do primário aproxima o sistema da consistência, enquanto confirmar cedo e ler dos secundários o aproxima da baixa latência e da distribuição da carga.
+
+\subsubsection*{Transações}
+
+Além do ajuste por operação, o MongoDB oferece \textbf{transações multidocumento} sobre \textit{replica sets}, as quais permitem que sejam feitas escritas em vários documentos de maneira atômica, de modo que ou todas são confirmadas, ou nenhuma é \citep{schultz2025}. Combinada ao \textit{read concern} \texttt{snapshot} e ao \textit{write concern} \texttt{majority}, a transação lê um retrato único e consistente dos dados, isolado das escritas concorrentes, e só é concluída quando a maioria dos nós a confirma.
 
 \subsection{Sharded clusters}
 \label{sub:sharded-clusters}
@@ -326,3 +461,79 @@ O MongoDB oferece também a repartição dos dados em \textit{sharded cluster}, 
 A chave de \textit{shard} pode distribuir os documentos de duas maneiras. Em uma chave \textbf{por faixa} (\textit{ranged}), o domínio de valores é dividido em intervalos contíguos, cada um atribuído a um \textit{shard}, de modo que valores próximos ficam no mesmo nó. Isso favorece consultas por intervalo, mas pode sobrecarregar um único \textit{shard} quando a chave cresce de forma monotônica, como uma data, e as inserções recentes se acumulam na última faixa. Por outro lado, em uma chave \textbf{por \textit{hash}}, quem decide a distribuição é um valor de dispersão (\textit{hash}), que espalha os documentos de maneira uniforme, independentemente da proximidade entre eles. Ele distribui melhor a carga de escrita, mas faz uma consulta por intervalo ir para vários \textit{shards}, pois valores vizinhos deixam de ser vizinhos. A Figura~\ref{fig:shard-key} ilustra as duas formas.
 
 A escolha da chave é fundamental também para o encaminhamento das consultas, pois uma busca que fixa a chave de \textit{shard} é dirigida apenas ao \textit{shard} que a contém, enquanto uma que não a fixa é difundida a todos. E, como cada \textit{shard} é um \textit{replica set}, as duas dimensões se combinam, isto é, um \textit{cluster} particionado é também replicado, e tudo o que vale para os \textit{replica sets} continua valendo dentro de cada \textit{shard}.
+
+\subsection{Arcabouço de agregação}
+\label{sub:agregacao}
+
+Além das consultas simples, que filtram e devolvem documentos, o MongoDB oferece o \textbf{arcabouço de agregação}, com o qual os documentos são transformados dentro do próprio servidor. Uma agregação é descrita como um \textit{pipeline}, isto é, uma sequência de estágios em que cada um recebe os documentos produzidos pelo anterior, aplica-lhes uma operação e entrega o resultado ao seguinte \citep{mongodbagregacao}. Como o processamento ocorre onde os dados estão, evita-se trazê-los ao cliente, modificá-los e enviá-los de volta, algo fundamental em coleções grandes. Os estágios que interessam a este trabalho são:
+
+\begin{itemize}
+  \item \texttt{\$match}: deixa passar apenas os documentos que satisfazem uma condição;
+  \item \texttt{\$set}: cria um campo ou altera o valor dele;
+  \item \texttt{\$unset}: remove um campo;
+  \item \texttt{\$out} e \texttt{\$merge}: gravam o resultado em uma coleção e, por isso, só podem aparecer como último estágio.
+\end{itemize}
+
+A Figura~\ref{fig:pipeline} traz um \textit{pipeline} que cria, para os registros de ``Moji Mirim'', cópias com a grafia nova. O primeiro estágio seleciona dois dos três documentos. O segundo remove o campo \texttt{\_id}, o identificador único de cada documento no MongoDB, para que o resultado seja tratado como um documento novo, e não como uma alteração do original. O terceiro troca o valor do município e, até esse ponto, nada foi gravado, mantendo os documentos originais intactos.
+
+\begin{figure}[htb]
+  \centering
+\begin{lstlisting}[language=,basicstyle=\ttfamily\footnotesize,frame=single,numbers=none,columns=fullflexible,keepspaces=true,showstringspaces=false]
+[ { "$match": { "municipio": "Moji Mirim" } },
+  { "$unset": "_id" },
+  { "$set":   { "municipio": "Mogi Mirim" } } ]
+\end{lstlisting}
+
+  \vspace{1ex}
+  \begin{tikzpicture}[font=\scriptsize,
+      doc/.style={draw, rounded corners=2pt, fill=white, minimum width=2.75cm, minimum height=0.95cm, align=center},
+      novo/.style={doc, fill=black!10}]
+    \node[doc] (a1) at (0,0)     {\texttt{\_id: 1}\\``Moji Mirim'', 2014};
+    \node[doc] (a2) at (0,-1.2)  {\texttt{\_id: 2}\\``Moji Mirim'', 2015};
+    \node[doc] (a3) at (0,-2.4)  {\texttt{\_id: 3}\\``Laguna'', 2012};
+    \node[doc] (b1) at (3.8,0)   {\texttt{\_id: 1}\\``Moji Mirim'', 2014};
+    \node[doc] (b2) at (3.8,-1.2){\texttt{\_id: 2}\\``Moji Mirim'', 2015};
+    \node[doc] (c1) at (7.6,0)   {``Moji Mirim'', 2014};
+    \node[doc] (c2) at (7.6,-1.2){``Moji Mirim'', 2015};
+    \node[novo] (d1) at (11.4,0)   {``Mogi Mirim'', 2014};
+    \node[novo] (d2) at (11.4,-1.2){``Mogi Mirim'', 2015};
+    \foreach \x/\y in {a/b,b/c,c/d} \foreach \i in {1,2} \draw[->] (\x\i) -- (\y\i);
+    \node at (0,0.85) {coleção de origem};
+    \node at (1.9,0.85) {\texttt{\$match}};
+    \node at (5.7,0.85) {\texttt{\$unset}};
+    \node at (9.5,0.85) {\texttt{\$set}};
+  \end{tikzpicture}
+  \caption[Exemplo de \textit{pipeline} de agregação.]{%
+    Um \textit{pipeline} de agregação com três estágios e os documentos que passam de um ao outro. O documento de ``Laguna'' é descartado pelo \texttt{\$match}.}
+  \label{fig:pipeline}
+\end{figure}
+
+Para que o resultado seja armazenado, acrescenta-se um estágio de gravação. O \texttt{\$out} \textbf{substitui} por inteiro a coleção de destino. O resultado é escrito em uma coleção temporária que, ao final, toma o lugar da anterior. O \texttt{\$merge}, por outro lado, \textbf{incorpora} o resultado à coleção de destino, documento a documento, preservando os que já estavam lá. Se um documento do resultado tivesse o mesmo \texttt{\_id} de um existente, os dois seriam combinados, e é por isso que o exemplo remove esse campo. A Figura~\ref{fig:out-merge} mostra o efeito de cada um quando o destino é a própria coleção de origem do exemplo.
+
+\begin{figure}[htb]
+  \centering
+  \begin{tikzpicture}[font=\scriptsize,
+      doc/.style={draw, rounded corners=2pt, fill=white, minimum width=2.75cm, minimum height=0.5cm, align=center},
+      novo/.style={doc, fill=black!10}]
+    \node at (0,0.65) {antes};
+    \node[doc] at (0,0)     {``Moji Mirim'', 2014};
+    \node[doc] at (0,-0.65) {``Moji Mirim'', 2015};
+    \node[doc] at (0,-1.3)  {``Laguna'', 2012};
+    \node at (4.6,0.65) {(a) depois do \texttt{\$out}};
+    \node[novo] at (4.6,0)     {``Mogi Mirim'', 2014};
+    \node[novo] at (4.6,-0.65) {``Mogi Mirim'', 2015};
+    \node at (9.2,0.65) {(b) depois do \texttt{\$merge}};
+    \node[doc] at (9.2,0)     {``Moji Mirim'', 2014};
+    \node[doc] at (9.2,-0.65) {``Moji Mirim'', 2015};
+    \node[doc] at (9.2,-1.3)  {``Laguna'', 2012};
+    \node[novo] at (9.2,-1.95) {``Mogi Mirim'', 2014};
+    \node[novo] at (9.2,-2.6)  {``Mogi Mirim'', 2015};
+    \draw[gray!45] (2.3,0.9) -- (2.3,-2.9);
+    \draw[gray!45] (6.9,0.9) -- (6.9,-2.9);
+  \end{tikzpicture}
+  \caption[Diferença entre os estágios \texttt{\$out} e \texttt{\$merge}.]{%
+    Conteúdo da coleção antes e depois de gravar nela o resultado do \textit{pipeline} da Figura~\ref{fig:pipeline}. O \texttt{\$out} (a) deixa apenas o resultado, e o \texttt{\$merge} (b) o acrescenta aos documentos existentes.}
+  \label{fig:out-merge}
+\end{figure}
+
+Os dois estágios também se comportam de modo distinto em um \textit{sharded cluster}. Ambos podem ler de uma coleção particionada, mas apenas o \texttt{\$merge} pode gravar em uma, já que o \texttt{\$out} não aceita uma coleção particionada como destino \citep{mongodbmerge}. Essa restrição condiciona a forma como o MellowDB pode materializar as suas versões em um ambiente particionado, o que é retomado na Seção~\ref{sec:ext-sharding}.
