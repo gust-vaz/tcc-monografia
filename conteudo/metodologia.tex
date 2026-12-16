@@ -12,9 +12,9 @@ A solução é aplicar a distribuição dos dados focando nos pontos levantados 
 
 O MellowDB foi desenvolvido sobre o MongoDB e, além das conveniências de um banco de documentos \textit{schemaless} \citep{cattell2011} para as operações de evolução, pode-se contar com os mecanismos já existentes de distribuição para Python, linguagem de programação em que o sistema original\footnote{Repositório da implementação de Nepomuceno: \url{https://github.com/pisn/semantic_heterogeneous_database}} e esta extensão\footnote{Repositório da contribuição deste trabalho: \url{https://github.com/gust-vaz/semantic_heterogeneous_extended}} foram construídos. A decisão de manter o mesmo SGBD advém dessa herança e praticidade, mas também implica limitações das funções e operações primitivas que o próprio MongoDB disponibiliza.
 
-A outra decisão foi sobre como expor a extensão a quem a usa. No MellowDB original, o ponto de entrada é a classe \texttt{BasicCollection}. Ela representa uma coleção semanticamente heterogênea e é a única com que o usuário interage. Ao ser criada, recebe o nome do banco, o nome da coleção e a estratégia, e passa a administrar sozinha as coleções do MongoDB descritas na Seção~\ref{sec:mellowdb}. Os métodos da classe espelham os do PyMongo, então o \texttt{insert\_one} e \texttt{insert\_many\_by\_csv} inserem registros com a data de validade, \texttt{execute\_operation} registra uma operação de evolução semântica, \texttt{find\_many} e \texttt{count\_documents} consultam a coleção como se ela fosse homogênea e \texttt{create\_index} cria índices na coleção que a estratégia efetivamente consulta.
+A outra decisão foi sobre como expor a extensão a quem a usa. No MellowDB original, o ponto de entrada é a classe \texttt{BasicCollection}. Ela representa uma coleção semanticamente heterogênea e é a única com que o usuário interage. Ao ser criada, recebe o nome do banco, o nome da coleção e a estratégia, e passa a administrar sozinha as coleções do MongoDB descritas na Seção~\ref{sec:mellowdb}. Os métodos da classe espelham os do PyMongo. Assim, \texttt{insert\_one} e \texttt{insert\_many\_by\_csv} inserem registros com a data de validade, \texttt{execute\_operation} registra uma operação de evolução semântica, \texttt{find\_many} e \texttt{count\_documents} consultam a coleção como se ela fosse homogênea e \texttt{create\_index} cria índices na coleção que a estratégia efetivamente consulta.
 
-Buscou-se preservar esse modelo de programação, de modo que a mesma classe que servia um nó isolado servisse, sem reescrita de código, às topologias distribuídas\footnote{Topologia designa aqui o arranjo dos nós que formam o banco, de um nó isolado a um \textit{replica set} ou a um \textit{cluster} particionado em \textit{shards}.}. A Figura~\ref{fig:uso-basiccollection} mostra o uso em dois cenários, nos quais, em ambos, a operação e a consulta são idênticas, e o que muda é apenas a criação da coleção.
+Buscou-se preservar esse modelo de programação, de modo que a mesma classe que servia um nó isolado servisse, sem reescrita de código, às topologias distribuídas\footnote{Topologia designa aqui o arranjo dos nós que formam o banco, de um nó isolado a um \textit{replica set} ou a um \textit{cluster} particionado em \textit{shards}.}. A Figura~\ref{fig:uso-basiccollection} mostra o uso em dois cenários, nos quais a operação e a consulta são idênticas, e o que muda é apenas a criação da coleção.
 
 \begin{figure}[htb]
   \centering
@@ -41,7 +41,7 @@ obitos.find_many({'municipio': 'Mogi Mirim'})
   \label{fig:uso-basiccollection}
 \end{figure}
 
-O que muda de uma topologia para outra aparece como variáveis de criação da coleção, resumidos na Tabela~\ref{tab:parametros}. O endereço do servidor e a estratégia já existiam no sistema original, mas com os demais parâmetros introduzidos nesta extensão, todos com valores padrão que reproduzem o comportamento de nó único.
+O que muda de uma topologia para outra aparece como variáveis de criação da coleção, resumidas na Tabela~\ref{tab:parametros}. O endereço do servidor e a estratégia já existiam no sistema original, e os demais foram introduzidos nesta extensão, todos com valores padrão que reproduzem o comportamento de nó único.
 
 \begin{table}[htb]
   \centering
@@ -56,7 +56,7 @@ O que muda de uma topologia para outra aparece como variáveis de criação da c
     \texttt{write\_concern} & \textit{Write concern} das escritas de registros, de \texttt{1} a \texttt{majority}, o padrão \\
     \texttt{read\_uri} & Endereço de um nó específico de onde os registros serão lidos. Por padrão, lê-se do primário \\
     \texttt{read\_mode} & Se apenas os registros são lidos de \texttt{read\_uri} (\texttt{split}, o padrão) ou se também a cadeia de versões é lida de lá (\texttt{single\_source}) \\
-    \texttt{shard\_key} & Chave de \textit{shard} das coleções de dados, no formato do MongoDB: \texttt{\{`uf': 1\}} para uma chave \textit{ranged} ou \texttt{\{uf': 'hashed'\}} para uma \textit{hashed} \\
+    \texttt{shard\_key} & Chave de \textit{shard} das coleções de dados, no formato do MongoDB: \texttt{\{\textquotesingle uf\textquotesingle: 1\}} para uma chave \textit{ranged} ou \texttt{\{\textquotesingle uf\textquotesingle: \textquotesingle hashed\textquotesingle\}} para uma \textit{hashed} \\
     \bottomrule
   \end{tabular}
 \end{table}
@@ -142,7 +142,7 @@ O ponto mais sensível é a recuperação dos registros processados, a \textbf{m
 
 Essa reescrita é feita no servidor, com um \textit{pipeline} de agregação. No sistema base, o resultado era gravado com o estágio \texttt{\$out} em uma coleção temporária que então substituía a original. Essa estratégia, porém, não sobrevive ao particionamento, porque o \texttt{\$out} não aceita uma coleção particionada como destino e ainda obrigaria todas as cópias afetadas, espalhadas pelos \textit{shards}, a convergirem unicamente para o \textit{shard} primário.
 
-A materialização teve a \textit{pipeline} assim como no exemplo da Figura~\ref{fig:pipeline}, mas reescrita com o estágio \texttt{\$merge}, que grava o resultado de volta na própria \texttt{<nome>\_processed} enquanto a lê. Logo, cada \textit{shard} processa apenas as suas próprias cópias, no lugar, e cada cópia nova é gravada no \textit{shard} que corresponde ao seu valor de chave. A Figura~\ref{fig:materializacao} diferencia as duas abordagens.
+A materialização passou a usar um \textit{pipeline} como o da Figura~\ref{fig:pipeline}, terminado pelo estágio \texttt{\$merge}, que grava o resultado de volta na própria \texttt{<nome>\_processed} enquanto a lê. Logo, cada \textit{shard} processa apenas as suas próprias cópias, no lugar, e cada cópia nova é gravada no \textit{shard} que corresponde ao seu valor de chave. A Figura~\ref{fig:materializacao} diferencia as duas abordagens.
 
 \begin{figure}[htb]
   \centering

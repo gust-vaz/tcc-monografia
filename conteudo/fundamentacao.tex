@@ -344,7 +344,7 @@ Em ambos, a unidade básica é o \texttt{mongod}, o processo servidor do MongoDB
 
 Um \textit{replica set} é a realização, no MongoDB, de um nó \textit{primário} e vários \textit{secundários} que mantêm cópias idênticas dos dados. As escritas vão para o primário, que as registra em um log de operações, o \textit{oplog}, a partir do qual os secundários as reproduzem. Se o primário cair, os secundários elegem um substituto pela regra de maioria já mencionada.
 
-Esse sistema possui uma capacidade de configuração de destaque para o projeto, pois a consistência e a durabilidade não são fixas, mas ajustáveis por operação \citep{schultz2019}. Os parâmetros \textit{write concern}, o \textit{read concern} e a \textit{read preference} controlam esse ajuste e aplicam, ao modelo de primário e secundários, a ideia de quórum.
+Esse sistema possui uma capacidade de configuração de destaque para o projeto, pois a consistência e a durabilidade não são fixas, mas ajustáveis por operação \citep{schultz2019}. Os parâmetros \textit{write concern}, \textit{read concern} e \textit{read preference} controlam esse ajuste e aplicam, ao modelo de primário e secundários, a ideia de quórum.
 
 \subsubsection*{\textit{Write concern}}
 
@@ -395,7 +395,7 @@ A Figura~\ref{fig:write-concern} compara os dois extremos mais usados em um \tex
 
 \subsubsection*{\textit{Read concern} e \textit{read preference}}
 
-No MongoDB, uma leitura não consulta vários nós para comparar as respostas, mas é atendida por um só. Quem o escolhe é a \textbf{\textit{read preference}}, que direciona a leitura ao primário, o padrão, ou a um secundário. O textbf{\textit{read concern}}, por outro lado, fixa quantos nós precisam ter confirmado um dado para que o nó escolhido possa devolvê-lo \citep{mongodbreadconcern}. Os níveis relevantes para este trabalho são:
+No MongoDB, uma leitura não consulta vários nós para comparar as respostas, mas é atendida por um só. Quem o escolhe é a \textbf{\textit{read preference}}, que direciona a leitura ao primário, o padrão, ou a um secundário. O \textbf{\textit{read concern}}, por outro lado, fixa quantos nós precisam ter confirmado um dado para que o nó escolhido possa devolvê-lo \citep{mongodbreadconcern}. Os níveis relevantes para este trabalho são:
 
 \begin{itemize}
   \item \texttt{local}: o nó devolve o dado mais recente que possui, sem garantia de que outros o tenham. Esse dado ainda pode ser desfeito caso o primário caia;
@@ -407,7 +407,7 @@ A Tabela~\ref{tab:read-concern} acompanha um exemplo. O valor de $x$ passou de 1
 
 \begin{table}[htb]
   \centering
-  \caption{Valor de $x$ devolvido conforme o nó e o \textit{read concern}, com a replicação em andamento.}
+  \caption{Valor de $x$ devolvido conforme o nó e o \textit{read concern}, com a replicação em andamento. Supõe-se que os nós já foram informados de que a maioria confirmou $x = 2$.}
   \label{tab:read-concern}
   \begin{tabular}{@{}lccc@{}}
     \toprule
