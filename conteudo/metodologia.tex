@@ -12,12 +12,79 @@ A solução é aplicar a distribuição dos dados focando nos pontos levantados 
 
 O MellowDB foi desenvolvido sobre o MongoDB e, além das conveniências de um banco de documentos \textit{schemaless} \citep{cattell2011} para as operações de evolução, pode-se contar com os mecanismos já existentes de distribuição para Python, linguagem de programação em que o sistema original\footnote{Repositório da implementação de Nepomuceno: \url{https://github.com/pisn/semantic_heterogeneous_database}} e esta extensão\footnote{Repositório da contribuição deste trabalho: \url{https://github.com/gust-vaz/semantic_heterogeneous_extended}} foram construídos. A decisão de manter o mesmo SGBD advém dessa herança e praticidade, mas também implica limitações das funções e operações primitivas que o próprio MongoDB disponibiliza.
 
-A outra decisão foi sobre como expor a extensão a quem a usa. Buscou-se preservar o modelo de programação original em que a mesma classe \texttt{BasicCollection} que servia um nó isolado deveria servir, sem reescrita de código, as abordagens distribuídas. O que varia de uma implementação para outra reduz-se à \textit{connection string} e aos três parâmetros \texttt{write\_concern}, o par \texttt{read\_uri}/\texttt{read\_mode} e \texttt{shard\_key}. Para que isso funcionasse sem configuração manual, a coleção passou a detectar a topologia em tempo de execução, ou seja, ao ser inicializada, checa o sistema, já operando, com o comando \texttt{hello} e decide como agir:
+A outra decisão foi sobre como expor a extensão a quem a usa. No MellowDB original, o ponto de entrada é a classe \texttt{BasicCollection}. Ela representa uma coleção semanticamente heterogênea e é a única com que o usuário interage. Ao ser criada, recebe o nome do banco, o nome da coleção e a estratégia, e passa a administrar sozinha as coleções do MongoDB descritas na Seção~\ref{sec:mellowdb}. Os métodos da classe espelham os do PyMongo, então o \texttt{insert\_one} e \texttt{insert\_many\_by\_csv} inserem registros com a data de validade, \texttt{execute\_operation} registra uma operação de evolução semântica, \texttt{find\_many} e \texttt{count\_documents} consultam a coleção como se ela fosse homogênea e \texttt{create\_index} cria índices na coleção que a estratégia efetivamente consulta.
+
+Buscou-se preservar esse modelo de programação, de modo que a mesma classe que servia um nó isolado servisse, sem reescrita de código, às topologias distribuídas\footnote{Topologia designa aqui o arranjo dos nós que formam o banco, de um nó isolado a um \textit{replica set} ou a um \textit{cluster} particionado em \textit{shards}.}. A Figura~\ref{fig:uso-basiccollection} mostra o uso em dois cenários, nos quais, em ambos, a operação e a consulta são idênticas, e o que muda é apenas a criação da coleção.
+
+\begin{figure}[htb]
+  \centering
+\begin{lstlisting}[language=Python,basicstyle=\ttfamily\footnotesize,frame=single,numbers=none,columns=fullflexible,keepspaces=true,showstringspaces=false]
+# no unico (comportamento original)
+obitos = BasicCollection('datasus', 'obitos',
+                         mongo_uri='mongodb://servidor:27017',
+                         operation_mode='preprocess')
+
+# sharded cluster: o endereco do roteador e a chave de shard
+obitos = BasicCollection('datasus', 'obitos',
+                         mongo_uri='mongodb://roteador:27017',
+                         operation_mode='preprocess',
+                         shard_key={'uf': 'hashed'})
+
+obitos.execute_operation('translation', datetime(2016, 1, 1),
+                         {'fieldName': 'municipio',
+                          'oldValue': 'Moji Mirim',
+                          'newValue': 'Mogi Mirim'})
+obitos.find_many({'municipio': 'Mogi Mirim'})
+\end{lstlisting}
+  \caption[Uso da \texttt{BasicCollection} em um nó único e em um \textit{sharded cluster}.]{%
+    Uso da \texttt{BasicCollection} em um nó único e em um \textit{sharded cluster}. A operação de evolução semântica e a consulta são escritas da mesma forma nos dois casos.}
+  \label{fig:uso-basiccollection}
+\end{figure}
+
+O que muda de uma topologia para outra aparece como variáveis de criação da coleção, resumidos na Tabela~\ref{tab:parametros}. O endereço do servidor e a estratégia já existiam no sistema original, mas com os demais parâmetros introduzidos nesta extensão, todos com valores padrão que reproduzem o comportamento de nó único.
+
+\begin{table}[htb]
+  \centering
+  \caption{Parâmetros de criação da \texttt{BasicCollection}.}
+  \label{tab:parametros}
+  \begin{tabular}{@{}l >{\raggedright\arraybackslash}p{9.6cm}@{}}
+    \toprule
+    Parâmetro & Significado \\
+    \midrule
+    \texttt{mongo\_uri} & \textit{Connection string}, o endereço pelo qual o \textit{driver} se conecta ao MongoDB. Pode apontar para um \texttt{mongod} isolado, para os membros de um \textit{replica set} ou para o roteador \texttt{mongos} de um \textit{cluster} \\
+    \texttt{operation\_mode} & Estratégia de evolução, \texttt{rewrite} ou \texttt{preprocess} \\
+    \texttt{write\_concern} & \textit{Write concern} das escritas de registros, de \texttt{1} a \texttt{majority}, o padrão \\
+    \texttt{read\_uri} & Endereço de um nó específico de onde os registros serão lidos. Por padrão, lê-se do primário \\
+    \texttt{read\_mode} & Se apenas os registros são lidos de \texttt{read\_uri} (\texttt{split}, o padrão) ou se também a cadeia de versões é lida de lá (\texttt{single\_source}) \\
+    \texttt{shard\_key} & Chave de \textit{shard} das coleções de dados, no formato do MongoDB: \texttt{\{`uf': 1\}} para uma chave \textit{ranged} ou \texttt{\{uf': 'hashed'\}} para uma \textit{hashed} \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+Para que isso funcionasse sem configuração manual, a coleção passou a detectar a topologia em tempo de execução. Ao ser inicializada, ela envia ao servidor o comando \texttt{hello}, ao qual todo processo do MongoDB responde descrevendo o próprio papel, e decide como agir conforme a resposta:
 \begin{itemize}
-    \item Um nome de conjunto (\texttt{setName}) revela um \textit{replica set} e ativa as transações da cadeia de versões;
-    \item A resposta \texttt{msg} igual a \texttt{isdbgrid} revela um roteador \texttt{mongos} e ativa o particionamento;
-    \item Um \textit{mongod} isolado não dispara nenhum dos dois e preserva o comportamento original.
+    \item Se a resposta traz o campo \texttt{setName}, o nome do conjunto ao qual o nó pertence, trata-se de um \textit{replica set}, e a escrita da cadeia de versões passa a ser feita em uma transação (Seção~\ref{sec:ext-replicaset});
+    \item Se a resposta traz o campo \texttt{msg} com o valor \texttt{isdbgrid}, a conexão é com um roteador \texttt{mongos}, e a coleção é particionada pela chave informada (Seção~\ref{sec:ext-sharding});
+    \item Se nenhum dos dois aparece, trata-se de um \texttt{mongod} isolado, e o comportamento original é preservado.
 \end{itemize}
+
+Internamente à \texttt{BasicCollection}, cada coleção semântica de nome \texttt{<nome>} ocupa até quatro coleções do MongoDB, listadas na Tabela~\ref{tab:colecoes}. Além das três apresentadas na Seção~\ref{sec:mellowdb}, há a coleção de campos, que registra em que versões cada atributo foi alterado. As seções seguintes referem-se a elas pelos nomes que recebem no banco.
+
+\begin{table}[htb]
+  \centering
+  \caption{Coleções do MongoDB mantidas para uma coleção semântica de nome \texttt{<nome>} e o seu tratamento em cada topologia.}
+  \label{tab:colecoes}
+  \begin{tabular}{@{}l >{\raggedright\arraybackslash}p{4.3cm} >{\raggedright\arraybackslash}p{5.0cm}@{}}
+    \toprule
+    Coleção & Conteúdo & Distribuição \\
+    \midrule
+    \texttt{<nome>} & Registros brutos, como foram inseridos. É a coleção consultada pelo \textit{rewrite} & Replicada; particionada pela chave de \textit{shard} \\
+    \texttt{<nome>\_processed} & Cópias materializadas, cada uma com a sua faixa de versões. É a coleção consultada pelo \textit{preprocess}, que é a única a mantê-la & Replicada; particionada pela chave de \textit{shard} \\
+    \texttt{<nome>\_versions} & Cadeia de versões, um documento por versão & Replicada e escrita com \texttt{majority}; mantida inteira no \textit{shard} primário \\
+    \texttt{<nome>\_columns} & Versões em que cada campo foi alterado, usada pelo \textit{preprocess} & Replicada; mantida inteira no \textit{shard} primário \\
+    \bottomrule
+  \end{tabular}
+\end{table}
 
 Essas duas decisões precedem o que as próximas seções detalham, sempre dentro das restrições herdadas do MongoDB. Preservados os mecanismos descritos na Seção~\ref{sec:mongodb}, privilegiam-se as implicações das escolhas de implementação deste projeto de extensão.
 
@@ -26,15 +93,37 @@ Essas duas decisões precedem o que as próximas seções detalham, sempre dentr
 
 Levar o MellowDB à forma mais simples de distribuição, a replicação, significa lidar com a cadeia de versões, um ponto sensível do funcionamento do sistema. Ela é a fonte de verdade que traduz cada consulta entre termos de épocas diferentes, de modo que, se for escrita pela metade ou lida de uma cópia desatualizada, a tradução passa a devolver resultados errados. Por isso foi importante considerar como armazená-la com segurança e de onde lê-la.
 
-Aplicar uma operação semântica compreende alguns passos, pois atualiza-se o documento terminal da cadeia, com os ponteiros \texttt{next\_operation} e \texttt{next\_version}, e insere-se o novo documento que passa a descrever a versão atual. Em um único servidor, essa sequência ou falhava por inteiro ou era refeita, porém, em um \textit{replica set}, uma eleição ou a queda do primário no meio dela poderia deixar a cadeia em um estado intermediário, com um ponteiro já gravado e o documento correspondente ausente. Assim, quando a coleção detecta que opera sobre um \textit{replica set}, a escrita da cadeia é envolvida em uma transação multidocumento, confirmada com \textit{write concern} \texttt{majority} e lida sob \textit{read concern} \texttt{snapshot}, uma forma de indicar que ou a operação inteira é aceita por uma maioria dos nós, sobrevivendo a qualquer eleição posterior, ou nenhuma parte dela é aplicada. No caso de operações semânticas simultâneas, aplica-se um controle de concorrência otimista, em que, em vez de bloquear a cadeia previamente, detecta-se e rejeita-se a escrita que chegou por último, lançando uma exceção de conflito (\texttt{VersionChainConflict}).
+Aplicar uma operação semântica compreende alguns passos, todos sobre a cadeia guardada em \texttt{<nome>\_versions}, pois atualiza-se o documento terminal da cadeia, com os ponteiros \texttt{next\_operation} e \texttt{next\_version}, e insere-se o novo documento que passa a descrever a versão atual. Na tradução de ``Moji Mirim'' para ``Mogi Mirim'', por exemplo, o documento da versão inicial recebe os ponteiros para a versão 2, e o documento da versão 2 é inserido, como na Figura~\ref{fig:cadeia-versoes}. Em um único servidor, essa sequência ou falhava por inteiro ou era refeita, porém, em um \textit{replica set}, uma eleição ou a queda do primário no meio dela poderia deixar a cadeia em um estado intermediário, com um ponteiro já gravado e o documento correspondente ausente. Assim, quando a coleção detecta que opera sobre um \textit{replica set}, a escrita da cadeia é envolvida em uma transação multidocumento, confirmada com \textit{write concern} \texttt{majority} e lida sob \textit{read concern} \texttt{snapshot}, uma forma de indicar que ou a operação inteira é aceita por uma maioria dos nós, sobrevivendo a qualquer eleição posterior, ou nenhuma parte dela é aplicada. No caso de operações semânticas simultâneas, aplica-se um controle de concorrência otimista, em que, em vez de bloquear a cadeia previamente, detecta-se e rejeita-se a escrita que chegou por último, lançando uma exceção de conflito (\texttt{VersionChainConflict}).
 
-A durabilidade das demais escritas, como os registros brutos e os processados, é exposta como o parâmetro \texttt{write\_concern}, que o usuário ajusta conforme o compromisso desejado entre segurança e latência, de \texttt{w:1}, que confirma assim que o primário grava, a \texttt{w:majority}, que aguarda a maioria dos nós. O custo dessa garantia, à medida que o conjunto de nós cresce, é um dos pontos que os testes mais adiante procuram caracterizar.
+A durabilidade das demais escritas, como as dos registros brutos, em \texttt{<nome>}, e as das cópias processadas, em \texttt{<nome>\_processed}, é exposta como o parâmetro \texttt{write\_concern}, que o usuário ajusta conforme o compromisso desejado entre segurança e latência, de \texttt{w:1}, que confirma assim que o primário grava, a \texttt{w:majority}, que aguarda a maioria dos nós. O custo dessa garantia, à medida que o conjunto de nós cresce, é um dos pontos que os testes mais adiante procuram caracterizar.
 
-Do lado da leitura, o retorno da replicação é poder consultar a partir de qualquer réplica em vez de apenas no primário. A extensão aproveita isso preservando a distinção entre os dois tipos de leitura que realiza, a da cadeia de versões, que idealmente precisa estar sempre atualizada, e a dos registros, que pode tolerar algum grau de defasagem. Esse comportamento é controlado por \texttt{read\_uri}, que indica o nó de onde os registros são lidos, e por \texttt{read\_mode}, com dois modos:
+Do lado da leitura, o retorno da replicação é poder consultar a partir de qualquer réplica em vez de apenas no primário. A extensão aproveita isso preservando a distinção entre os dois tipos de leitura que realiza, a da cadeia de versões, em \texttt{<nome>\_versions}, que idealmente precisa estar sempre atualizada, e a dos registros, que pode tolerar algum grau de defasagem. Os registros lidos são os da coleção que a estratégia consulta, a bruta (\texttt{<nome>}) no \textit{rewrite} e a processada (\texttt{<nome>\_processed}) no \textit{preprocess}. Esse comportamento é controlado por \texttt{read\_uri}, que indica o nó de onde os registros são lidos, e por \texttt{read\_mode}, com dois modos:
 \begin{itemize}
     \item \texttt{split} (padrão): a cadeia de versões é sempre lida do primário, sob \textit{read concern} \texttt{majority}, enquanto apenas os registros, a maior carga de dados, são recuperados pelo nó indicado em \texttt{read\_uri}. O volume é distribuído sem arriscar a correção da evolução;
     \item \texttt{single\_source}: tudo, cadeia e registros, é lido de um mesmo nó, assumindo de propósito a defasagem, o que serve para ler de forma consistente de um nó específico ou para medir o efeito dessa defasagem.
 \end{itemize}
+
+A Figura~\ref{fig:ext-replicaset} resume essa divisão no modo \texttt{split}.
+
+\begin{figure}[htb]
+  \centering
+  \begin{tikzpicture}[font=\footnotesize,
+      no/.style={draw, rounded corners=2pt, fill=white, minimum width=2.9cm, minimum height=1.05cm, align=center}]
+    \node[no, fill=black!4] (mel) at (5.2,2.4) {\textbf{MellowDB}\\(\texttt{BasicCollection})};
+    \node[no, fill=black!12] (pri) at (0,0) {\textbf{primário}\\cadeia de versões};
+    \node[no] (sec) at (10.4,0) {\textbf{secundário}\\registros};
+    \draw[->, thick] (pri) -- node[below] {replicação} (sec);
+    % escrita da cadeia: do MellowDB ao primário
+    \draw[->] ([xshift=-10mm]mel.south) -- node[above left, align=center] {aplica a operação\\(transação, \texttt{majority})} ([xshift=-4mm]pri.north);
+    % leitura da cadeia: do primário ao MellowDB
+    \draw[->] ([xshift=4mm]pri.north) -- node[below right, align=center, pos=.45] {lê a cadeia\\(\texttt{majority})} ([xshift=-4mm]mel.south);
+    % leitura dos registros: do secundário ao MellowDB
+    \draw[->, very thick] (sec.north) -- node[above right, align=center] {lê os registros\\(\texttt{read\_uri})} ([xshift=10mm]mel.south);
+  \end{tikzpicture}
+  \caption[Leituras e escritas do MellowDB em um \textit{replica set}.]{%
+    Leituras e escritas do MellowDB em um \textit{replica set}, no modo \texttt{split}. A cadeia de versões é escrita e lida no primário, enquanto os registros, a maior parte do volume lido, podem vir de um secundário, eventualmente defasado.}
+  \label{fig:ext-replicaset}
+\end{figure}
 
 O nó e o modo de leitura podem ser trocados em tempo de execução, sem reconstruir a coleção, o que permite redirecionar as consultas para outro secundário no meio de um experimento.
 
@@ -47,9 +136,13 @@ A segunda forma de distribuição é o particionamento, o qual envolve a configu
 
 A chave é exposta como o parâmetro \texttt{shard\_key}, restrito a um único campo, \textit{ranged} ou \textit{hashed}, de modo que chaves compostas ficaram fora do escopo. Quando a coleção detecta que há um roteador \texttt{mongos}, ela lida com a chave de forma idempotente, isto é, o estado atual é lido do catálogo de \textit{sharding}, evitando o erro de reparticionar sobre outra chave. O particionamento em si é efetivado pelo comando \texttt{shardCollection} do MongoDB, que marca a coleção como distribuída sobre a chave. Como ele exige que o índice da chave já exista, em uma coleção vazia o próprio MongoDB o cria, enquanto em uma já populada o índice é construído antes.
 
-Entretanto, embora as coleções de dados, bruta e processada, sejam divididas pela chave, os metadados que envolvem os campos da coleção e a cadeia de versões são mantidos inteiros no \textit{shard} primário do banco. Essa decisão ocorre pois, além de pequenos em volume de informação, são armazenados neles dois padrões de acesso concorrentes, para a frente (por \texttt{next\_operation}) e para trás (por \texttt{previous\_operation}), que nenhuma chave única atenderia bem. Isso evita a necessidade de uma eventual reconstrução da cadeia, caso espalhada, e também segue do caminho tomado na seção anterior, de preservá-la autoritativa no núcleo primário.
+Entretanto, embora as coleções de dados, \texttt{<nome>} e \texttt{<nome>\_processed}, sejam divididas pela chave, as coleções de metadados, \texttt{<nome>\_columns} e \texttt{<nome>\_versions}, são mantidas inteiras no \textit{shard} primário do banco, aquele que guarda as coleções não particionadas. Essa decisão ocorre pois, além de pequenos em volume de informação, são armazenados neles dois padrões de acesso concorrentes, para a frente (por \texttt{next\_operation}) e para trás (por \texttt{previous\_operation}), que nenhuma chave única atenderia bem. Isso evita a necessidade de uma eventual reconstrução da cadeia, caso espalhada, e também segue do caminho tomado na seção anterior, de preservá-la autoritativa no núcleo primário.
 
-O ponto mais sensível é a recuperação dos registros processados, a \textbf{materialização}. Aplicar uma operação semântica significa reescrever os registros processados afetados, em que cada um é copiado e evoluído para a sua nova faixa de versões, como descrito na Seção~\ref{sec:mellowdb}. No sistema base, isso era feito escrevendo o resultado em uma coleção temporária que então substituía a original, por meio da etapa de agregação \texttt{\$out} do MongoDB. Essa estratégia, porém, não sobrevive ao particionamento, porque \texttt{\$out} não aceita uma coleção particionada como destino e ainda obrigaria todos os registros afetados, espalhados pelos \textit{shards}, a convergirem unicamente para o \textit{shard} primário. A materialização foi então reescrita com \texttt{\$merge}, que copia e evolui os registros em uma única passagem no servidor, gravando o resultado de volta na própria coleção processada enquanto a lê. Cada cópia tem o campo \texttt{\_id} removido, o que a torna uma inserção nova já com o valor evoluído, não meramente uma atualização. Assim, cada \textit{shard} processa apenas os seus próprios registros, no lugar, sem que nada atravesse a rede para um único nó. A Figura~\ref{fig:materializacao} diferencia as duas abordagens.
+O ponto mais sensível é a recuperação dos registros processados, a \textbf{materialização}. Aplicar uma operação semântica no \textit{preprocess} significa reescrever as cópias afetadas em \texttt{<nome>\_processed}, de modo que cada uma seja copiada e evoluída para a sua nova faixa de versões, como descrito na Seção~\ref{sec:mellowdb}. Na fusão da Guanabara com o Rio de Janeiro, por exemplo, a cópia de um registro de ``Guanabara'' válida em todas as versões dá lugar às duas cópias da Figura~\ref{fig:colecao-processada}, uma que mantém ``Guanabara'' até a versão da fusão e outra com ``Rio de Janeiro'' a partir dela.
+
+Essa reescrita é feita no servidor, com um \textit{pipeline} de agregação. No sistema base, o resultado era gravado com o estágio \texttt{\$out} em uma coleção temporária que então substituía a original. Essa estratégia, porém, não sobrevive ao particionamento, porque o \texttt{\$out} não aceita uma coleção particionada como destino e ainda obrigaria todas as cópias afetadas, espalhadas pelos \textit{shards}, a convergirem unicamente para o \textit{shard} primário.
+
+A materialização teve a \textit{pipeline} assim como no exemplo da Figura~\ref{fig:pipeline}, mas reescrita com o estágio \texttt{\$merge}, que grava o resultado de volta na própria \texttt{<nome>\_processed} enquanto a lê. Logo, cada \textit{shard} processa apenas as suas próprias cópias, no lugar, e cada cópia nova é gravada no \textit{shard} que corresponde ao seu valor de chave. A Figura~\ref{fig:materializacao} diferencia as duas abordagens.
 
 \begin{figure}[htb]
   \centering
@@ -85,14 +178,38 @@ O ponto mais sensível é a recuperação dos registros processados, a \textbf{m
 
 A particularidade do modelo \textit{schemaless}, no entanto, não obriga um documento a ter o campo da chave de \textit{shard}, o que cria dois problemas. Primeiro, para distribuir a coleção, o MongoDB trata um documento sem o campo como se a chave valesse \texttt{null}, e todos esses documentos se acumulam em um mesmo \textit{chunk}, num único \textit{shard}. Segundo, o \texttt{\$merge} exige que toda cópia gravada tenha uma chave, visto que sem ela não há como roteá-la, recusando a escrita com o erro \texttt{Location51132}. Esse problema é mais grave pois esse erro só surge depois que os outros \textit{shards} já gravaram as suas cópias, deixando a operação pela metade. Embora resolva apenas o último, a solução foi separar os casos com base neste campo, de modo que registros sem a chave são reinseridos pelo \textit{driver} em lotes, uma inserção comum que o MongoDB aceita.
 
-Por fim, a chave de \textit{shard} também decide como as consultas chegam aos dados. Uma consulta que fixa a chave é dirigida a um único \textit{shard}, enquanto uma que não a fixa é difundida a todos (Seção~\ref{sub:sharded-clusters}). Nesse contexto, a escolha da chave tem uma importância além do equilíbrio de armazenamento, já que ela define quais consultas permanecem baratas. E, como uma operação semântica pode mover valores de um lado a outro do espaço da chave, ela realoca fisicamente, na coleção processada, os registros entre \textit{shards}. Esse e outros efeitos são examinados no Capítulo~\ref{cap:resultados}.
+Por fim, a chave de \textit{shard} também decide como as consultas chegam aos dados. Uma consulta que fixa a chave é dirigida a um único \textit{shard}, enquanto uma que não a fixa é difundida a todos (Seção~\ref{sub:sharded-clusters}). Nesse contexto, a escolha da chave tem uma importância além do equilíbrio de armazenamento, já que ela define quais consultas permanecem baratas. E, como uma operação semântica pode mover valores de um lado a outro do espaço da chave, ela pode realocar fisicamente, em \texttt{<nome>\_processed}, os registros entre \textit{shards}. A Figura~\ref{fig:realocacao} mostra o caso em que a chave é o próprio campo que evolui. Nela, a chave é \textit{ranged} sobre o nome do estado, e cada \textit{shard} guarda vários \textit{chunks}, cada um responsável por uma faixa de valores. Antes da fusão, uma cópia de ``Guanabara'' vive no \textit{chunk} cuja faixa contém esse valor, no \textit{shard}~1. Depois dela, a cópia evoluída carrega ``Rio de Janeiro'', que pertence à faixa de um \textit{chunk} do \textit{shard}~2, para onde o \texttt{\$merge} a envia. Com uma chave \textit{hashed}, a lógica é a mesma, com faixas de valores de \textit{hash} no lugar das faixas de nomes. Se a chave fosse um campo que a operação não altera, a cópia evoluída teria o mesmo valor de chave da original e permaneceria no mesmo \textit{shard}. Esse e outros efeitos são examinados no Capítulo~\ref{cap:resultados}.
+
+\begin{figure}[htb]
+  \centering
+  \begin{tikzpicture}[font=\footnotesize,
+      shard/.style={draw, rounded corners=3pt, fill=black!4, minimum width=4.4cm, minimum height=5.0cm},
+      chunk/.style={draw, rounded corners=2pt, fill=white, minimum width=3.9cm, minimum height=1.85cm},
+      doc/.style={draw, rounded corners=2pt, fill=white, align=center, inner sep=4pt}]
+    % chave ranged sobre o estado: cada shard guarda vários chunks, cada chunk uma faixa de valores
+    \foreach \i/\x/\ca/\cb in {1/0/{[A, F)}/{[F, M)}, 2/4.8/{[M, P)}/{[P, S)}, 3/9.6/{[S, T)}/{[T, Z]}} {
+      \node[shard] (s\i) at (\x,0) {};
+      \node[anchor=north, inner sep=5pt] at (s\i.north) {\textbf{Shard \i}};
+      \node[chunk] (s\i a) at (\x,0.75) {};
+      \node[chunk] (s\i b) at (\x,-1.3) {};
+      \node[anchor=north west, inner sep=3pt, font=\scriptsize, text=black!65] at (s\i a.north west) {\textit{chunk} \ca};
+      \node[anchor=north west, inner sep=3pt, font=\scriptsize, text=black!65] at (s\i b.north west) {\textit{chunk} \cb};
+    }
+    \node[doc] (g) at (0,-1.45)   {``Guanabara'', 1975\\versões $[-\infty, 2)$};
+    \node[doc, fill=black!12] (r) at (4.8,-1.45) {``Rio de Janeiro'', 1975\\versões $[2, +\infty)$};
+    \draw[->, thick] (g.south) to[out=-90, in=-90, looseness=0.7] node[below] {cópia evoluída, produzida no \textit{shard}~1 e gravada no \textit{shard}~2} (r.south);
+  \end{tikzpicture}
+  \caption[Realocação de uma cópia quando a chave de \textit{shard} é o campo que evolui.]{%
+    Realocação de uma cópia quando a chave de \textit{shard} é o campo que evolui, aqui o estado, sob a fusão da Guanabara com o Rio de Janeiro. Cada \textit{shard} guarda vários \textit{chunks}, e cada \textit{chunk}, uma faixa contígua de nomes de estado. A cópia original permanece no \textit{shard}~1 com a faixa encurtada, enquanto a cópia evoluída, por ter outro valor de chave, é gravada no \textit{shard}~2.}
+  \label{fig:realocacao}
+\end{figure}
 
 \section{Ferramental, infraestrutura e reprodutibilidade}
 \label{sec:ferramental}
 
 Para verificar que o sistema distribuído de fato estava funcionando e com a capacidade de reproduzir experimentos, foi construída uma série de ferramentas em torno da biblioteca estendida. Dentre elas, foi feita a infraestrutura para um console de operação para conduzir o sistema à mão, um arcabouço que executa cada \textit{benchmark} de forma isolada e repetível, e um caminho que leva os mesmos experimentos de uma simulação local a um \textit{cluster} real na nuvem.
 
-Durante o desenvolvimento, foi preciso operar o sistema manualmente, subir uma topologia\footnote{Topologia designa aqui o arranjo dos nós que formam o banco, de um nó isolado a um \textit{replica set} ou a um \textit{cluster} particionado em \textit{shards}.}, conectar-se a ela, inserir e consultar registros, trocar o nó de leitura, verificar o estado e derrubar tudo ao final. Isso originou o \texttt{mellow\_cli}, uma ferramenta de linha de comando que é a ponte de uso manual da API da biblioteca. Ela conhece as topologias de implementação e conecta-se a elas com os mesmos parâmetros que a biblioteca fornece, a estratégia (\textit{preprocess} ou \textit{rewrite}), o \textit{write concern} e o nó e o modo de leitura, oferecendo tanto um \textit{REPL} interativo quanto subcomandos de uma só chamada, além de controlar o ciclo de vida dos contêineres Docker\footnote{O Docker empacota uma aplicação e as suas dependências em \textit{contêineres} isolados, que executam de forma idêntica em qualquer máquina. O \textit{Docker Compose} descreve e orquestra um conjunto desses contêineres.}. Com ela, um cenário podia ser reproduzido manualmente na máquina local antes de virar um experimento automatizado.
+Durante o desenvolvimento, foi preciso operar o sistema manualmente, subir uma topologia, conectar-se a ela, inserir e consultar registros, trocar o nó de leitura, verificar o estado e derrubar tudo ao final. Isso originou o \texttt{mellow\_cli}, uma ferramenta de linha de comando que é a ponte de uso manual da API da biblioteca. Ela conhece as topologias de implementação e conecta-se a elas com os mesmos parâmetros que a biblioteca fornece, a estratégia (\textit{preprocess} ou \textit{rewrite}), o \textit{write concern} e o nó e o modo de leitura, oferecendo tanto um \textit{REPL} interativo quanto subcomandos de uma só chamada, além de controlar o ciclo de vida dos contêineres Docker\footnote{O Docker empacota uma aplicação e as suas dependências em \textit{contêineres} isolados, que executam de forma idêntica em qualquer máquina. O \textit{Docker Compose} descreve e orquestra um conjunto desses contêineres.}. Com ela, um cenário podia ser reproduzido manualmente na máquina local antes de virar um experimento automatizado.
 
 A campanha de testes em si se dá por um ponto de entrada que necessita apenas de Docker e \textit{bash}. Para cada célula de uma varredura, isto é, configuração do experimento, o arcabouço sobe a pilha \textit{Compose} da topologia correspondente, executa o experimento dentro de um contêiner \textit{runner} ligado à mesma rede, com o repositório montado, e então derruba a pilha junto com os seus volumes, garantindo que a célula seguinte comece de um estado limpo. Esse ferramental foi dividido em dois, o \texttt{bench.sh}, que varre as topologias replicadas (um nó isolado e \textit{replica sets} de três e de cinco nós) para a série de experimentos de replicação, e o \texttt{shard-bench.sh}, que varre as particionadas (\textit{clusters} de um, de quatro e de sete \textit{shards}) para a série de particionamento. A separação é intencional tanto pela temática quanto pelos parâmetros necessários a cada um, visto que o modo de leitura e o \textit{write concern} não têm importância em \textit{shards} de nó único, assim como o tamanho de \textit{chunk} e o estado do balanceador nada significam em um \textit{replica set}.
 
